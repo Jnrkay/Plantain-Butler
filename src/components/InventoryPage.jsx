@@ -114,8 +114,8 @@ function FilterPopover({ cats, counts, filter, setFilter, resultCount, onClose }
 
 const applyFilter = (inventory, q, f) => {
   const needle = q.trim().toLowerCase()
-  // Used-up items only show when you search for them or filter by Out
-  let list = needle || f.status === 'low' ? inventory : inventory.filter((i) => !isUsedUp(i))
+  // Used-up items only show when you search for them, filter by Out, or tap Show at the bottom
+  let list = needle || f.status === 'low' || f.showUsedUp ? inventory : inventory.filter((i) => !isUsedUp(i))
   list = list.filter((i) => [i.name, typeOf(i), i._brand].some((v) => String(v || '').toLowerCase().includes(needle)))
   if (f.cats.size) list = list.filter((i) => f.cats.has(i.category || 'Other'))
   if (f.status === 'lowish') list = list.filter(isLow)
@@ -133,6 +133,7 @@ export default function InventoryPage({ header, inventory, profile, openSheet })
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState({ cats: new Set(), status: 'any', sort: 'qty' })
   const [showFilter, setShowFilter] = useState(false)
+  const [showUsedUp, setShowUsedUp] = useState(false)
 
   const inStock = useMemo(() => inventory.filter((i) => !isUsedUp(i)), [inventory])
   const usedUp = inventory.length - inStock.length
@@ -145,7 +146,7 @@ export default function InventoryPage({ header, inventory, profile, openSheet })
   const popoverCats = [...new Set([...presentCats, ...(profile?.topCategories || [])])]
   const lowCount = inStock.filter(isLow).length
 
-  const list = applyFilter(inventory, q, filter)
+  const list = applyFilter(inventory, q, { ...filter, showUsedUp })
   const isAll = !filter.cats.size && filter.status === 'any'
   const singleCat = filter.cats.size === 1 && filter.status === 'any' ? [...filter.cats][0] : null
 
@@ -186,9 +187,12 @@ export default function InventoryPage({ header, inventory, profile, openSheet })
           </div>
         )}
         {usedUp > 0 && !q.trim() && filter.status !== 'low' && (
-          <button onClick={() => setFilter({ ...filter, cats: new Set(), status: 'low' })}
+          <button onClick={() => setShowUsedUp((v) => !v)}
             style={{ ...reset, padding: '14px 0', display: 'flex', justifyContent: 'center' }}>
-            <span style={sans(13, 500, { color: C.ink65 })}>{usedUp} used-up {usedUp === 1 ? 'item' : 'items'} hidden · <span style={{ color: C.ink, textDecoration: 'underline' }}>Show</span></span>
+            <span style={sans(13, 500, { color: C.ink65 })}>
+              {showUsedUp ? <>Showing {usedUp} used-up {usedUp === 1 ? 'item' : 'items'} · </> : <>{usedUp} used-up {usedUp === 1 ? 'item' : 'items'} hidden · </>}
+              <span style={{ color: C.ink, textDecoration: 'underline' }}>{showUsedUp ? 'Hide' : 'Show'}</span>
+            </span>
           </button>
         )}
       </div>
@@ -196,7 +200,7 @@ export default function InventoryPage({ header, inventory, profile, openSheet })
       {showFilter && (
         <FilterPopover
           cats={popoverCats} counts={counts} filter={filter} setFilter={setFilter}
-          resultCount={(f) => applyFilter(inventory, q, f).length}
+          resultCount={(f) => applyFilter(inventory, q, { ...f, showUsedUp }).length}
           onClose={() => setShowFilter(false)}
         />
       )}
