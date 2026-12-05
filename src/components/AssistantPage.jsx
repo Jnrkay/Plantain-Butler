@@ -164,12 +164,14 @@ export default function AssistantPage(props) {
     const vv = window.visualViewport
     if (!vv) return
     const onResize = () => {
-      if (!document.documentElement.classList.contains('pb-keyboard')) return
+      const h = document.documentElement.classList
+      if (!h.contains('pb-keyboard') && !h.contains('pb-typing')) return
       window.scrollTo(0, 0)
       requestAnimationFrame(() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }))
     }
     vv.addEventListener('resize', onResize)
-    return () => vv.removeEventListener('resize', onResize)
+    vv.addEventListener('scroll', onResize)
+    return () => { vv.removeEventListener('resize', onResize); vv.removeEventListener('scroll', onResize) }
   }, [])
   const latest = useRef(props)
   latest.current = props
@@ -235,6 +237,37 @@ export default function AssistantPage(props) {
 
   // Keep history valid for the API: start on a plain user message, don't split tool call/result pairs
   const isUserTurn = (m) => m.role === 'user' && (typeof m.content === 'string' || !m.content.some((b) => b.type === 'tool_result'))
+  // Every tool call needs its result in the very next message. If a reply was cut off (e.g. the
+  // connection dropped mid-way), fill the gap so the conversation can carry on instead of failing.
+  const sanitize = (msgs) => {
+    const out = []
+    for (let i = 0; i < msgs.length; i++) {
+      let m = msgs[i]
+      const prev = out[out.length - 1]
+      if (m.role === 'user' && Array.isArray(m.content)) {
+        // Drop results that don't answer a call in the message just before
+        const asked = new Set(prev?.role === 'assistant' && Array.isArray(prev.content) ? prev.content.filter((b) => b.type === 'tool_use').map((b) => b.id) : [])
+        const content = m.content.filter((b) => b.type !== 'tool_result' || asked.has(b.tool_use_id))
+        if (!content.length) continue
+        m = { ...m, content }
+      }
+      out.push(m)
+      if (m.role !== 'assistant' || !Array.isArray(m.content)) continue
+      const ids = m.content.filter((b) => b.type === 'tool_use').map((b) => b.id)
+      if (!ids.length) continue
+      const next = msgs[i + 1]
+      const answered = new Set(next?.role === 'user' && Array.isArray(next.content) ? next.content.filter((b) => b.type === 'tool_result').map((b) => b.tool_use_id) : [])
+      const missing = ids.filter((id) => !answered.has(id)).map((id) => ({ type: 'tool_result', tool_use_id: id, content: 'No result was recorded (the connection dropped).' }))
+      if (!missing.length) continue
+      if (next?.role === 'user') {
+        const rest = typeof next.content === 'string' ? [{ type: 'text', text: next.content }] : next.content
+        msgs = [...msgs.slice(0, i + 1), { ...next, content: [...missing, ...rest] }, ...msgs.slice(i + 2)]
+      } else {
+        msgs = [...msgs.slice(0, i + 1), { role: 'user', content: missing }, ...msgs.slice(i + 1)]
+      }
+    }
+    return out
+  }
   const trimmed = (msgs) => {
     let start = Math.max(0, msgs.length - 24)
     while (start < msgs.length && !isUserTurn(msgs[start])) start++
@@ -272,7 +305,7 @@ export default function AssistantPage(props) {
             profile: p.profile, transactions: p.transactions, inventory: p.inventory, shoppingList: p.shoppingList, model: p.model, name: p.account?.name,
             memories: p.butler?.memories, userId: p.butler?.userId, recentChats: p.recentChats,
           }),
-          messages: trimmed(lighten(msgs)),
+          messages: trimmed(sanitize(lighten(msgs))),
         })
         const blocks = (data.content || []).filter((b) => b.type === 'text' || b.type === 'tool_use')
         msgs = [...msgs, { role: 'assistant', content: blocks.length ? blocks : [{ type: 'text', text: '…' }] }]
@@ -295,8 +328,8 @@ export default function AssistantPage(props) {
       }
     } catch (e) {
       push({ kind: 'error', text: e?.message || 'Something went wrong reaching Butler. Please try again.' })
-      // Drop the unanswered tail so the next message starts clean
-      while (msgs.length && msgs[msgs.length - 1].role === 'user') msgs = msgs.slice(0, -1)
+      // Drop the message Butler never answered; keep tool results so each tool call stays paired
+      if (msgs.length && isUserTurn(msgs[msgs.length - 1])) msgs = msgs.slice(0, -1)
     } finally {
       msgs = lighten(msgs, false)
       setApi(msgs)

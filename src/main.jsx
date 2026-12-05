@@ -35,6 +35,19 @@ document.addEventListener('focusin', (e) => {
   setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320)
 })
 
+// Typing on a phone: iOS doesn't always report the keyboard through the viewport size, so also
+// treat "a text field has focus on a touch screen" as the keyboard being up.
+const touch = matchMedia('(pointer: coarse)').matches
+const isTextField = (el) => el instanceof HTMLElement && (el.matches('textarea, [contenteditable="true"]') ||
+  (el.matches('input') && !/^(checkbox|radio|button|submit|range|color|file|date|time|month|week)$/i.test(el.type)))
+const syncTyping = () => {
+  const on = touch && isTextField(document.activeElement)
+  document.documentElement.classList.toggle('pb-typing', on)
+  if (on && document.activeElement.closest('.pb-chat')) window.scrollTo(0, 0)
+}
+document.addEventListener('focusin', syncTyping)
+document.addEventListener('focusout', () => setTimeout(syncTyping, 50))
+
 // Show the soft fade under the status bar only once the page has scrolled
 let ticking = false
 window.addEventListener('scroll', () => {
