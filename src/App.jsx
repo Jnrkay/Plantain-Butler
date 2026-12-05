@@ -52,6 +52,7 @@ const TABS = [
 function TabBar({ page, setPage }) {
   return (
     <nav
+      className="pb-tabbar"
       style={{
         position: 'fixed', zIndex: 50, left: '50%', transform: 'translateX(-50%)',
         bottom: 'max(20px, calc(env(safe-area-inset-bottom, 0px) - 6px))',

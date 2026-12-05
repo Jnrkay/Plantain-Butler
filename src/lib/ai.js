@@ -4,15 +4,18 @@ import { accessToken } from './supabase'
 export async function callButler(body) {
   const token = await accessToken()
   if (!token) throw new Error('Please sign in again to use Butler.')
+  const post = () => fetch('/api/anthropic', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  })
   let res
   try {
-    res = await fetch('/api/anthropic', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(body),
-    })
+    res = await post()
   } catch {
-    throw new Error("Couldn't reach Butler — check your connection and try again.")
+    // Mobile data often drops for a moment: try once more before giving up
+    await new Promise((r) => setTimeout(r, 1500))
+    try { res = await post() } catch { throw new Error("Couldn't reach Butler — check your connection and try again.") }
   }
   const data = await res.json().catch(() => ({}))
   if (res.status === 429) throw new Error(data.error || "You've reached today's Butler limit. It resets at midnight.")

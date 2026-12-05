@@ -1,5 +1,5 @@
 // A6 · Butler (Figma 23:6307)
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { C, TX, sans, mono } from '../lib/theme'
 import { today, monthKey } from '../lib/utils'
 import { lineTotal, sum, money, monthlyBudget, greeting, txInMonth } from '../lib/derive'
@@ -152,6 +152,25 @@ export default function AssistantPage(props) {
   useEffect(() => { voiceNotesAvailable().then(setVoiceOk) }, [])
   const scrollRef = useRef(null)
   const inputRef = useRef(null)
+  // The message box grows with what you type (up to ~6 lines, then scrolls inside)
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (!el || el.tagName !== 'TEXTAREA') return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 132)}px`
+  }, [input])
+  // When the keyboard opens, keep the page still and the newest message in view
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const onResize = () => {
+      if (!document.documentElement.classList.contains('pb-keyboard')) return
+      window.scrollTo(0, 0)
+      requestAnimationFrame(() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight }))
+    }
+    vv.addEventListener('resize', onResize)
+    return () => vv.removeEventListener('resize', onResize)
+  }, [])
   const latest = useRef(props)
   latest.current = props
   const undos = useRef({})
@@ -377,7 +396,8 @@ export default function AssistantPage(props) {
   const share = top1 && top2 ? top1[1] / (top1[1] + top2[1]) : top1 ? 1 : 0
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100dvh - env(safe-area-inset-top, 0px))' }}>
+    <div className="pb-chat" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100dvh - env(safe-area-inset-top, 0px))' }}>
+      <div className="pb-chat-top">
       <Header {...header} />
 
       {/* Title 23:6329 + history / memory / new chat */}
@@ -392,6 +412,7 @@ export default function AssistantPage(props) {
             <Icon name={icon} />
           </button>
         ))}
+      </div>
       </div>
 
       {/* Conversation 23:6332 */}
@@ -457,14 +478,17 @@ export default function AssistantPage(props) {
       </div>
 
       {/* Composer 23:6432 */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '8px 20px 104px' }}>
-        <div className="pb-noscroll" style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
-          {CHIPS.map((c) => (
-            <button key={c} onClick={() => send(c)} style={{ ...reset, padding: '8px 12px', border: `1px solid ${C.ink22}`, flexShrink: 0 }}>
-              <span style={sans(12, 400, { color: C.ink75, whiteSpace: 'nowrap' })}>{c}</span>
-            </button>
-          ))}
-        </div>
+      <div className="pb-chat-composer" style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '8px 20px 104px' }}>
+        {/* Starter questions only on a fresh chat, and never while typing */}
+        {!feed.some((m) => m.kind === 'user') && !input && (
+          <div className="pb-noscroll pb-chat-chips" style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
+            {CHIPS.map((c) => (
+              <button key={c} onClick={() => send(c)} style={{ ...reset, padding: '8px 12px', border: `1px solid ${C.ink22}`, flexShrink: 0 }}>
+                <span style={sans(12, 400, { color: C.ink75, whiteSpace: 'nowrap' })}>{c}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {files.length > 0 && (
           <div className="pb-noscroll" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingTop: 4 }}>
             {files.map((f) => (
@@ -490,14 +514,18 @@ export default function AssistantPage(props) {
           <Recorder level={rec.level} seconds={rec.seconds} onCancel={cancelVoice} onSend={sendVoice} />
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); submit() }}
-            style={{ display: 'flex', alignItems: 'center', gap: 8, height: 52, padding: '0 8px 0 6px', background: C.composer }}>
+            style={{ display: 'flex', alignItems: 'flex-end', gap: 8, minHeight: 52, padding: '6px 8px 6px 6px', background: C.composer }}>
             <button type="button" aria-label="Attach photo, video, audio or PDF" onClick={() => fileRef.current?.click()}
               style={{ ...reset, width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <Icon name="clip@18" />
             </button>
-            <input ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)}
+            <textarea ref={inputRef} value={input} rows={1} onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                // On a computer Enter sends (Shift+Enter for a new line); on a phone Return adds a line
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(hover: hover) and (pointer: fine)').matches) { e.preventDefault(); submit() }
+              }}
               placeholder={transcribing ? 'Transcribing your voice note…' : files.length ? 'Add a message (optional)…' : 'Ask anything…'} aria-label="Message Butler"
-              style={{ ...sans(14, 400, { color: C.ink }), flex: 1, minWidth: 0, height: '100%' }} />
+              style={{ ...sans(15, 400, { color: C.ink, lineHeight: '20px' }), flex: 1, minWidth: 0, resize: 'none', padding: '8px 0', maxHeight: 132, overflowY: 'auto', alignSelf: 'center' }} />
             {input.trim() || files.length ? (
               <button type="submit" aria-label="Send" disabled={loading || working}
                 style={{ ...reset, width: 40, height: 40, background: C.ink, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>

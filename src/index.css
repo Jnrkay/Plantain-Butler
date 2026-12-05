@@ -29,6 +29,11 @@ html { background: #eeefe0; }
 html.pb-scrolled .pb-topfade { opacity: 1; }
 /* With the keyboard up there's no home indicator to clear, so sheets use the space */
 html.pb-keyboard { --sheet-pad-bottom: 16px; }
+/* While typing, the screen is just the conversation, the message box and the keyboard */
+html.pb-keyboard .pb-tabbar { display: none !important; }
+html.pb-keyboard .pb-chat { height: var(--vvh) !important; }
+html.pb-keyboard .pb-chat-top, html.pb-keyboard .pb-chat-chips { display: none !important; }
+html.pb-keyboard .pb-chat-composer { padding-bottom: 8px !important; }
 
 body {
   background: #eeefe0;
