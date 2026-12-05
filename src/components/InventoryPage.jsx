@@ -16,6 +16,8 @@ const STATUS_OPTS = [
 ]
 
 const shownQty = (i) => Math.round(i._est ?? (Number(i.qty) || 0))
+// Used up: shows 00. Kept in the data (history, learning, shopping), just not listed while browsing.
+const isUsedUp = (i) => shownQty(i) <= 0 && stockOf(i) === 'low'
 const isEstimate = (i) => i._model?.learned && Math.abs((i._est ?? 0) - (Number(i.qty) || 0)) >= 0.5
 
 export function ItemRow({ item, onClick }) {
@@ -112,7 +114,9 @@ function FilterPopover({ cats, counts, filter, setFilter, resultCount, onClose }
 
 const applyFilter = (inventory, q, f) => {
   const needle = q.trim().toLowerCase()
-  let list = inventory.filter((i) => [i.name, typeOf(i), i._brand].some((v) => String(v || '').toLowerCase().includes(needle)))
+  // Used-up items only show when you search for them or filter by Out
+  let list = needle || f.status === 'low' ? inventory : inventory.filter((i) => !isUsedUp(i))
+  list = list.filter((i) => [i.name, typeOf(i), i._brand].some((v) => String(v || '').toLowerCase().includes(needle)))
   if (f.cats.size) list = list.filter((i) => f.cats.has(i.category || 'Other'))
   if (f.status === 'lowish') list = list.filter(isLow)
   else if (f.status !== 'any') list = list.filter((i) => stockOf(i) === f.status)
@@ -130,14 +134,16 @@ export default function InventoryPage({ header, inventory, profile, openSheet })
   const [filter, setFilter] = useState({ cats: new Set(), status: 'any', sort: 'qty' })
   const [showFilter, setShowFilter] = useState(false)
 
+  const inStock = useMemo(() => inventory.filter((i) => !isUsedUp(i)), [inventory])
+  const usedUp = inventory.length - inStock.length
   const counts = useMemo(() => {
     const c = {}
-    inventory.forEach((i) => { const k = i.category || 'Other'; c[k] = (c[k] || 0) + 1 })
+    inStock.forEach((i) => { const k = i.category || 'Other'; c[k] = (c[k] || 0) + 1 })
     return c
-  }, [inventory])
+  }, [inStock])
   const presentCats = Object.keys(counts).sort((a, b) => counts[b] - counts[a])
   const popoverCats = [...new Set([...presentCats, ...(profile?.topCategories || [])])]
-  const lowCount = inventory.filter(isLow).length
+  const lowCount = inStock.filter(isLow).length
 
   const list = applyFilter(inventory, q, filter)
   const isAll = !filter.cats.size && filter.status === 'any'
@@ -164,7 +170,7 @@ export default function InventoryPage({ header, inventory, profile, openSheet })
       </div>
 
       <ChipRow>
-        <Chip label="All" count={inventory.length} active={isAll} onClick={() => setFilter({ ...filter, cats: new Set(), status: 'any' })} />
+        <Chip label="All" count={inStock.length} active={isAll} onClick={() => setFilter({ ...filter, cats: new Set(), status: 'any' })} />
         {presentCats.map((c) => (
           <Chip key={c} label={c} count={counts[c]} active={singleCat === c} onClick={() => setFilter({ ...filter, cats: new Set([c]), status: 'any' })} />
         ))}
@@ -175,9 +181,15 @@ export default function InventoryPage({ header, inventory, profile, openSheet })
         {list.map((item) => <ItemRow key={item.id} item={item} onClick={() => openSheet('item', { itemId: item.id })} />)}
         {list.length === 0 && (
           <div style={{ background: C.row, padding: 16, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={TX.rowName}>{inventory.length ? 'No items match' : 'Nothing tracked yet'}</span>
-            <span style={TX.small}>{inventory.length ? 'Try another search or reset the filters.' : 'Log a purchase or scan a receipt and your stock appears here.'}</span>
+            <span style={TX.rowName}>{inStock.length ? 'No items match' : inventory.length ? 'Everything is used up' : 'Nothing tracked yet'}</span>
+            <span style={TX.small}>{inStock.length ? 'Try another search or reset the filters.' : inventory.length ? 'Log a purchase or scan a receipt to restock.' : 'Log a purchase or scan a receipt and your stock appears here.'}</span>
           </div>
+        )}
+        {usedUp > 0 && !q.trim() && filter.status !== 'low' && (
+          <button onClick={() => setFilter({ ...filter, cats: new Set(), status: 'low' })}
+            style={{ ...reset, padding: '14px 0', display: 'flex', justifyContent: 'center' }}>
+            <span style={sans(13, 500, { color: C.ink65 })}>{usedUp} used-up {usedUp === 1 ? 'item' : 'items'} hidden · <span style={{ color: C.ink, textDecoration: 'underline' }}>Show</span></span>
+          </button>
         )}
       </div>
 
