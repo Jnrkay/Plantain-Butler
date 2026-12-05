@@ -5,16 +5,29 @@
     },
     "api/transcribe.js": {
       "maxDuration": 60
+    },
+    "api/keepalive.js": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   },
   "rewrites": [
     {
-      "source": "/api/(.*)",
+      "source": "/api/((?!keepalive).*)",
       "destination": "/api/$1"
     },
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "schedules": {
+    "supabase-keepalive": {
+      "schedule": "17 3 * * *",
+      "function": "api/keepalive"
+    }
+  }
 }
