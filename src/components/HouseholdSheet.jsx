@@ -127,17 +127,17 @@ export default function HouseholdSheet({ onClose: shut, account, profile, markPr
         <span style={TX.label}>INVITE SOMEONE</span>
         {invite ? (
           <div style={{ background: C.teal, padding: 16, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
-            <span style={{ ...TX.label, color: C.blush80 }}>INVITE CODE</span>
-            <span style={mono(36, 500, { letterSpacing: 6, color: C.amber })}>{invite.code}</span>
-            <span style={sans(12, 400, { color: C.blush80, lineHeight: '17px' })}>For one person, for 7 days. Share it and they get a link that takes them to your household after they sign in.</span>
-            <button onClick={share} style={{ ...reset, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: C.amber }}>
-              <Icon name="up@18" /><span style={sans(13, 500, { color: C.ink })}>Share invite</span>
+            <span style={{ ...TX.label, color: C.blush80 }}>INVITE LINK READY</span>
+            <span style={sans(15, 400, { color: C.blush, lineHeight: '21px' })}>Send it to one person. They create an account, tap Join, and they are in. It lasts 7 days.</span>
+            <button onClick={share} style={{ ...reset, width: '100%', height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: C.amber }}>
+              <Icon name="up@18" /><span style={sans(14, 500, { color: C.ink })}>Share link</span>
             </button>
+            <span style={sans(12, 400, { color: C.blush80, lineHeight: '17px' })}>If they already have the app, they can type <span style={mono(12, 500, { letterSpacing: 1.5, color: C.amber })}>{invite.code}</span> in Settings, under Invite.</span>
           </div>
         ) : (
           <>
             <span style={sans(13, 400, { color: C.ink80, lineHeight: '18px' })}>Everyone in the household sees and can change its wallets, pots, bills, stock and list. Your Personal account stays private.</span>
-            <Button variant="ink" icon="plus@18" onClick={makeInvite} disabled={busy === 'invite'}>{busy === 'invite' ? 'Creating…' : 'Create invite code'}</Button>
+            <Button variant="ink" icon="plus@18" onClick={makeInvite} disabled={busy === 'invite'}>{busy === 'invite' ? 'Creating…' : 'Create invite link'}</Button>
           </>
         )}
       </div>
