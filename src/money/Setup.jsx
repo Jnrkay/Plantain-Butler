@@ -1,13 +1,14 @@
 // Setup: wallets, pots and how the money is split. Everyone goes through it once. Anything the
 // account already has is filled in, and finishing only adds to it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { BASE, KIND, PRESETS, formatter, many, newPot, newWallet, plain, r2, symbolOf } from '../lib/money'
+import { BASE, KIND, PRESETS, curName, formatter, many, newPot, newWallet, plain, r2, symbolOf } from '../lib/money'
 import { supabase } from '../lib/supabase'
 import { useMoney } from './ctx'
-import { Ic } from './icons'
-import { Btn, CurPill, F, Lnk, NumInput, Select, Suggest, Tx, calm, example, forgetFigures, numberOf } from './parts'
-import { CurrencySheet, Panel } from './MoneySheets'
-import { DOLLAR_WALLET, WALLET_KINDS, potIdeas, uniqueName, walletIdeas } from './ideas'
+import { Ic, Tic } from './icons'
+import { CURRENCIES } from '../lib/currencies'
+import { statusBar } from '../lib/statusbar'
+import { Flag, Lnk, NumInput, Suggest, Tx, calm, forgetFigures, numberOf } from './parts'
+import { DOLLAR_WALLET, SAVING_WALLET, potIdeas, walletNames } from './ideas'
 import { PIX, WALLET_COLORS, createArt } from './setupArt'
 
 const Glyph = ({ k, z = 54 }) => (
@@ -20,7 +21,9 @@ const level = (v, T) => (T > 0 && v > 0 ? Math.max(3, Math.sqrt(Math.min(1, v / 
 const short = (v) => (v >= 1e5 ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(v) : plain(Math.round(v)))
 const notch = (T) => { const x = T / 150, m = 10 ** Math.floor(Math.log10(x || 1)); return Math.max(1, [1, 2, 5, 10].map((k) => k * m).find((v) => v >= x) || m) }
 let n = 0
-const row = (x) => ({ key: `r${n++}`, name: '', kind: '', cur: BASE, b: '', ...x })
+const row = (x) => ({ key: `r${n++}`, name: '', kind: '', cur: BASE, b: '', save: false, ...x })
+const near = (e) => e?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })
+const intoView = (e) => e?.scrollIntoView({ block: 'end', behavior: calm() ? 'auto' : 'smooth' })
 const walletName = (x) => x.name.trim() || (x.kind === 'Bank' ? 'Bank' : 'Wallet')
 
 /* Gold bars grow up the screen with the page's own colour right behind them */
@@ -34,12 +37,12 @@ async function sweep(middle) {
   grow(all.slice(0, N), 0)
   await grow(all.slice(N), 160)
   middle()
-  requestAnimationFrame(() => requestAnimationFrame(() => box.remove()))
+  requestAnimationFrame(() => requestAnimationFrame(() => { box.remove(); statusBar() }))
 }
 
 export default function Setup({ leave, onDone, signOut, knownName, facts }) {
   const { store, account, f: baseF, say, householdId, m } = useMoney()
-  const [step, setStep] = useState(leave ? 2 : 0), [kind, setKind] = useState(account), [ghost, setGhost] = useState(null), [busy, setBusy] = useState(false), [sheet, setSheet] = useState(null), [name, setName] = useState('')
+  const [step, setStep] = useState(leave ? 2 : 0), [kind, setKind] = useState(account), [ghost, setGhost] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(''), [name, setName] = useState('')
   const [main, setMain] = useState(store.settings?.main || BASE)
   const [wallets, setWallets] = useState([]), [pots, setPots] = useState([]), [split, setSplit] = useState({}), [touched, setTouched] = useState(false), [sel, setSel] = useState('')
   const root = useRef(null), canvas = useRef(null), art = useRef(null)
@@ -48,13 +51,13 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
 
   // Whatever the account already has is the starting point
   useEffect(() => {
-    setWallets(m.wallets.length ? m.wallets.map((w) => row({ id: w.id, name: w.name, cur: w.currency, b: w.balance ? String(w.balance) : '', was: w })) : [row({ kind: 'Bank' }), row({ name: 'MTN MoMo' }), row({ name: 'Cash' })])
+    setWallets(m.wallets.length ? m.wallets.map((w) => row({ id: w.id, name: w.name, cur: w.currency, b: w.balance ? String(w.balance) : '', save: !!w.saves, was: w })) : [row({ kind: 'Bank' }), row({ name: 'MTN MoMo' }), row({ name: 'Cash' })])
     setPots(m.pots.length ? m.pots.filter((p) => p.kind !== 'other').map((p) => ({ k: p.id, kind: p.kind, name: p.name, was: p })) : facts.supplies ? [{ k: 'supplies', kind: 'supplies', name: KIND.supplies.n, locked: true }] : [])
     setSplit({}); setTouched(false); setMain(store.settings?.main || BASE)
   }, [`${householdId}|${m.pots.length}|${m.wallets.length}`]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toMain = (x) => (numberOf(x.b) * rates[x.cur]) / rates[main], total = r2(wallets.reduce((s, x) => s + toMain(x), 0))
-  const fillable = pots.filter((p) => !p.was), used = r2(fillable.reduce((s, p) => s + (split[p.k] || 0), 0)), rest = Math.max(0, r2(total - used)), cur = fillable.find((p) => p.k === sel) || fillable[0]
+  const toMain = (x) => (numberOf(x.b) * rates[x.cur]) / rates[main], total = r2(wallets.reduce((s, x) => s + toMain(x), 0)), free = r2(wallets.filter((x) => !x.save).reduce((s, x) => s + toMain(x), 0)) // savings wallets fill the Savings pot by themselves
+  const named = pots.filter((p) => p.name.trim()), fillable = named.filter((p) => !p.was), used = r2(fillable.reduce((s, p) => s + (split[p.k] || 0), 0)), rest = Math.max(0, r2(free - used)), cur = fillable.find((p) => p.k === sel) || fillable[0]
 
   /* the picture */
   const picture = ['flow', 'who', 'bars'][step] || 'off'
@@ -65,17 +68,13 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
   }
   useLayoutEffect(draw)
   useEffect(() => { window.addEventListener('resize', draw); return () => window.removeEventListener('resize', draw) })
-  useEffect(() => {
-    const h = document.documentElement, meta = document.querySelector('meta[name="theme-color"]')
-    h.classList.add('pb-dark'); meta?.setAttribute('content', '#0b1816')
-    return () => { h.classList.remove('pb-dark'); meta?.setAttribute('content', '#eeefe0') }
-  }, [])
+  useEffect(() => { statusBar(true); return () => statusBar(false) }, [])
 
   /* moving between steps: the old words fade out while the new ones fade in */
   const go = (to) => {
     const old = root.current?.querySelector('.su')
     if (old && !calm()) { const c = old.cloneNode(true); c.querySelectorAll('[data-art]').forEach((x) => x.removeAttribute('data-art')); setGhost(c.outerHTML); setTimeout(() => setGhost(null), 170) }
-    setStep(to)
+    setStep(to); setOpen('')
   }
   const next = async () => {
     if (busy) return
@@ -87,9 +86,13 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
       // The chosen account may already be set up on another phone
       if (store.current().settings?.setupAt) return
     }
-    if (step === 2 && !wallets.length) return say('Add a wallet first')
+    if (step === 2) {
+      if (!wallets.length) return say('Add a wallet first')
+      if (wallets.some((x) => x.save) && !pots.some((p) => p.kind === 'save')) toggle('save')
+    }
     if (step === 3) {
-      if (!pots.length) return say('Pick a pot first')
+      if (!named.length) return say('Pick a pot first')
+      if (named.length < pots.length) setPots(named)
       if (shared) return finish()
       if (!touched) suggest()
     }
@@ -97,17 +100,18 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
     go(step + 1)
   }
   const suggest = () => {
-    const want = (p) => (p.kind === 'supplies' && facts.budget ? facts.budget : KIND[p.kind].want || 800), W = fillable.reduce((s, p) => s + want(p), 0), st = notch(total)
-    setSplit(Object.fromEntries(fillable.map((p) => [p.k, total > 0 && W ? Math.floor((total * 0.85 * want(p)) / W / st) * st : 0])))
+    const want = (p) => (p.kind === 'supplies' && facts.budget ? facts.budget : KIND[p.kind].want || 800), W = fillable.reduce((s, p) => s + want(p), 0), st = notch(free)
+    setSplit(Object.fromEntries(fillable.map((p) => [p.k, free > 0 && W ? Math.floor((free * 0.85 * want(p)) / W / st) * st : 0])))
   }
   const put = (k, v, typed) => {
-    const room = r2(total - used + (split[k] || 0))
+    const room = r2(free - used + (split[k] || 0))
     if (v > room && typed) say(`Only ${symbolOf(main)}${plain(room)} left`)
     setSplit({ ...split, [k]: Math.max(0, Math.min(room, r2(v))) }); setSel(k); setTouched(true)
   }
   const finish = () => sweep(() => {
     const at = new Date().toISOString(), live = store.current(), have = new Set(live.pots.map((p) => p.id))
     const keep = wallets.filter((x) => x.was || x.name.trim() || numberOf(x.b)), list = keep.length ? keep : [row({ name: 'Cash' })]
+    const fresh = list.filter((x) => !x.was).map((x, i) => [x, newWallet({ name: walletName(x), currency: x.cur, opening: r2(numberOf(x.b)), openedAt: at, sort: live.wallets.length + i })])
     store.update('wallets', (l) => [
       ...l.map((w) => {
         const x = list.find((y) => y.id === w.id)
@@ -115,15 +119,19 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
         const moved = x.cur !== w.currency || numberOf(x.b) !== r2(Math.abs(x.was.balance))
         return { ...w, name: walletName(x), ...(moved ? { currency: x.cur, opening: r2(numberOf(x.b)), openedAt: at } : {}) }
       }),
-      ...list.filter((x) => !x.was).map((x, i) => newWallet({ name: walletName(x), currency: x.cur, opening: r2(numberOf(x.b)), openedAt: at, sort: l.length + i })),
+      ...fresh.map(([, w]) => w),
     ])
     const made = [...(live.pots.some((p) => p.kind === 'other') ? [] : [{ k: 'other', kind: 'other' }]), ...fillable].map((p, i) => {
       const b = r2((split[p.k] || 0) * rates[main]), x = { openedAt: at, opening: p.kind === 'other' ? 0 : b, plan: p.kind === 'other' ? 0 : b }
-      return newPot(p.kind, householdId, p.kind === 'own' ? { ...x, name: p.name, sort: 50 + i } : x)
+      return newPot(p.kind, householdId, p.kind === 'own' ? { ...x, name: p.name.trim(), sort: 50 + i } : x)
     })
+    const saving = [...list.filter((x) => x.was).map((x) => [x, x.id]), ...fresh.map(([x, w]) => [x, w.id])], isSave = (p) => p.kind === 'save'
+    if (saving.some(([x]) => x.save) && !live.pots.some(isSave) && !made.some(isSave)) made.push(newPot('save', householdId, { openedAt: at }))
+    const into = live.pots.find(isSave) || made.find(isSave), savings = { ...(live.profile?.savings || {}) }
+    saving.forEach(([x, id]) => { if (x.save) savings[id] ||= into.id; else delete savings[id] })
     store.update('pots', (l) => [...l, ...made.filter((p) => !have.has(p.id))])
     const old = live.profile || {}, food = made.find((p) => p.kind === 'supplies')
-    store.saveProfile({ ...store.defaultProfile, ...old, onboarded: true, name: old.name || knownName || name.trim(), ...(food && !old.monthlyBudget ? { monthlyBudget: Math.round(food.plan) } : {}) })
+    store.saveProfile({ ...store.defaultProfile, ...old, onboarded: true, name: old.name || knownName || name.trim(), ...(Object.keys(savings).length || old.savings ? { savings } : {}), ...(food && !old.monthlyBudget ? { monthlyBudget: Math.round(food.plan) } : {}) })
     store.saveSettings({ setupAt: at, main })
     forgetFigures()
     onDone()
@@ -135,11 +143,16 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
     const order = (p) => { const i = PRESETS[kind].indexOf(p.kind); return p.was ? -1 : i < 0 ? 50 : i }
     return [...l, { k, kind: k, name: KIND[k].n }].sort((a, b) => order(a) - order(b))
   })
-  const canNext = !(step === 3 && !pots.length)
+  // A wallet that was added but never filled in goes away when another one is opened
+  const kept = (x) => !x.fresh || x.name.trim() || numberOf(x.b)
+  const show = (key) => { if (open === key) return; setWallets((l) => l.filter((x) => x.key === key || kept(x))); setOpen(key) }
+  const nameless = pots.find((p) => p.kind === 'own' && !p.was && !p.name.trim())
+  const rename = (k, name) => setPots((l) => l.map((p) => (p.k === k ? { ...p, name } : p)))
+  const canNext = !(step === 3 && !named.length)
   const frame = (o) => (
     <div key={step} className={`su s${step}`}>
       <div className="sutop" role="group" aria-label={step ? `Step ${step} of ${shared ? 3 : 4}` : 'Setup'}><span />
-        {leave ? <Lnk onClick={leave}>Leave</Lnk> : step === 0 ? <Lnk onClick={signOut}>Sign out</Lnk> : step === 1 && kind === 'household' ? <Lnk onClick={() => setSheet({ type: 'join' })}>Use a code</Lnk> : null}</div>
+        {leave ? <Lnk onClick={leave}>Leave</Lnk> : step === 0 ? <Lnk onClick={signOut}>Sign out</Lnk> : null}</div>
       {o.head}{o.art && <div className="art" data-art={picture} />}<div className="subody">{o.body}</div>
       <div className="bt">{step > (leave ? 2 : 0) && <button type="button" className="btn bk" onClick={() => go(step - 1)} aria-label="Back"><Ic k="back" s={20} /></button>}<button type="button" className="btn y" onClick={next} aria-disabled={!canNext || busy}><Tx>{busy ? 'One moment' : o.next || 'Next'}</Tx></button></div>
     </div>
@@ -150,15 +163,15 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
     view = frame({ art: true, next: 'Get started', body: <><h2>See what comes in, and how it goes out</h2><p>Add your wallets, split your money into pots, and get smart insights into your spending.</p>{facts.logged > 0 && <p>Your {many(facts.logged, 'purchase')}, stock and list are safe.</p>}</> })
   } else if (step === 1) {
     view = frame({ art: true, body: <><h2 id="whoh">Who is this for?</h2>
-      <div className="rds" role="radiogroup" aria-labelledby="whoh">{[['household', 'Household', 'Shared with the people you live with'], ['personal', 'Personal', 'Only you can see it']].map(([k, t, d]) => <button type="button" key={k} className="rd2" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}><span className="g"><b>{t}</b><em>{d}</em></span><i /></button>)}</div>
+      <div className="rds" role="radiogroup" aria-labelledby="whoh">{[['household', 'Household', 'Shared with the people you live with'], ['personal', 'Personal', 'Only you can see it']].map(([k, t, d]) => <div key={k} className="ri"><button type="button" className="rd2" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}><span className="g"><b>{t}</b><em>{d}</em></span><i /></button>{k === 'household' && kind === k && <Join name={knownName ? '' : name} store={store} />}</div>)}</div>
       {knownName ? <p>You can add the other one later.</p> : <label className="who"><span className="l10">Your name</span><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ama" autoComplete="given-name" maxLength={40} /></label>}</> })
   } else if (step === 2) {
     view = frame({
-      art: true, head: <><div className="suh"><h2>Where your money is held</h2></div><div className="tot"><span className="nr"><span className="sy">{symbolOf(main)}</span><span>{plain(total)}</span></span><CurPill c={main} onClick={() => setSheet({ type: 'cur', value: main, pick: setMain })} /></div></>,
+      art: true, head: <><div className="suh"><h2>Where your money is held</h2></div><div className="tot"><span className="nr"><span className="sy">{symbolOf(main)}</span><span>{plain(total)}</span></span><CurSelect className="cp" value={main} onChange={setMain} label="Main currency"><Flag c={main} w={21} /><Tx>{main}</Tx><Tic k="chev" s={14} /></CurSelect></div></>,
       body: <div className="wls">{wallets.map((x, i) => (
-        <div key={x.key} className="wl"><button type="button" onClick={() => setSheet({ type: 'wallet', at: x.key })} aria-label={`Edit ${walletName(x)}`}><i style={{ background: WALLET_COLORS[i % 4] }} /><span className="g"><b>{walletName(x)}</b><em>{x.cur}</em></span></button>
-          <NumInput value={x.b} onChange={(b) => setWallets(wallets.map((y) => (y.key === x.key ? { ...y, b } : y)))} aria-label={`${walletName(x)} balance in ${x.cur}`} /></div>
-      ))}<button type="button" className="wl add" onClick={() => setSheet({ type: 'wallet' })}><Ic k="plus" s={18} /><b>Add a wallet</b></button></div>,
+        <WalletRow key={x.key} x={x} color={WALLET_COLORS[i % 4]} open={open === x.key} have={wallets.filter((y) => y !== x).map((y) => y.name)} onOpen={() => show(x.key)}
+          onChange={(y) => setWallets(wallets.map((z) => (z.key === x.key ? { ...z, ...y } : z)))} onRemove={x.was ? null : () => setWallets(wallets.filter((y) => y !== x))} />
+      ))}<button type="button" className="wl add" onClick={() => { const x = row({ fresh: true }); setWallets([...wallets.filter(kept), x]); setOpen(x.key) }}><Ic k="plus" s={18} /><b>Add a wallet</b></button></div>,
     })
   } else if (step === 3) {
     const tile = (k, kd, nm, on, note, off) => <button type="button" key={k} className={`pt2 ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => (off ? say(off) : toggle(k))}><Glyph k={kd} /><b>{nm}{note && <em>{note}</em>}</b></button>
@@ -167,19 +180,23 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
       body: <div className="pts">
         {pots.filter((p) => p.was).map((p) => tile(p.k, p.kind, p.name, true, '', 'Everyone in the household uses this one'))}
         {presets.map((k) => { const p = pots.find((x) => x.k === k); return tile(k, k, KIND[k].n, !!p, p?.locked ? facts.supplies : '', p?.locked && 'It holds your stock and shopping list') })}
-        {pots.filter((p) => p.kind === 'own' && !p.was).map((p) => tile(p.k, 'own', p.name, true))}
-        <button type="button" className="pt2 new2" onClick={() => setSheet({ type: 'pot' })}><Ic k="plus" s={26} /><b>Your own</b></button>
+        {pots.filter((p) => p.kind === 'own' && !p.was).map((p) => (
+          <div key={p.k} className="pt2 on own1"><span className="lr"><Glyph k="own" /><button type="button" className="sq" onClick={() => setPots(pots.filter((y) => y !== p))} aria-label={`Remove ${p.name || 'this pot'}`}><Ic k="x" s={18} /></button></span>
+            <input value={p.name} onChange={(e) => rename(p.k, e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder="Name" aria-label="Pot name" autoFocus={!p.name} autoComplete="off" maxLength={24} enterKeyHint="done" /></div>
+        ))}
+        {nameless ? <div className="wide" ref={intoView}><Suggest options={potIdeas(kind, pots.map((p) => p.name))} value="" onPick={(x) => rename(nameless.k, x.v)} /></div>
+          : <button type="button" className="pt2 new2" onClick={() => setPots([...pots, { k: `own${n++}`, kind: 'own', name: '' }])}><Ic k="plus" s={26} /><b>Your own</b></button>}
       </div>,
     })
   } else {
     view = frame({
       next: 'Finish', head: <div className="suh"><h2>Split your money</h2></div>,
-      body: total > 0 && cur ? <>
+      body: free > 0 && cur ? <>
         <div className="ro"><label><span className="l10">{cur.name}</span><span className="nr"><span className="sy">{symbolOf(main)}</span><NumInput value={split[cur.k] ? String(split[cur.k]) : ''} onChange={(v) => put(cur.k, numberOf(v), true)} aria-label={`${cur.name}, ${main}`} /></span></label></div>
-        <div className="eq">{fillable.map((p) => <Fader key={p.k} name={p.name} v={split[p.k] || 0} T={total} on={p.k === cur.k} sym={symbolOf(main)} onPick={() => setSel(p.k)} onChange={(v) => put(p.k, v)} />)}
-          <div className="fd rest"><span className="am">{short(rest)}</span><span className="tk"><i className="ln" /><i className="bk" style={{ height: `${level(rest, total)}%` }} /></span><span className="nm">Everything else</span></div></div>
+        <div className="eq">{fillable.map((p) => <Fader key={p.k} name={p.name} v={split[p.k] || 0} T={free} on={p.k === cur.k} sym={symbolOf(main)} onPick={() => setSel(p.k)} onChange={(v) => put(p.k, v)} />)}
+          <div className="fd rest"><span className="am">{short(rest)}</span><span className="tk"><i className="ln" /><i className="bk" style={{ height: `${level(rest, free)}%` }} /></span><span className="nm">Everything else</span></div></div>
         <div className="lr hint"><span>Drag a bar, or type an amount.</span><Lnk onClick={() => { setSplit({}); setTouched(true) }}>Clear</Lnk></div>
-      </> : <div className="mt0"><Glyph k="other" z={90} /><b>Nothing to split yet</b><p>Add money to a wallet later, then fill your pots.</p></div>,
+      </> : <div className="mt0"><Glyph k="other" z={90} /><b>Nothing to split yet</b><p>{total > 0 ? 'What you added is all in savings, so it is in that pot already.' : 'Add money to a wallet later, then fill your pots.'}</p></div>,
     })
   }
 
@@ -188,11 +205,6 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
       <canvas ref={canvas} aria-hidden="true" />
       <div className={`stage ${step ? 'in' : ''}`}>{view}</div>
       {ghost && <div className="ghost" aria-hidden="true" ref={(e) => { if (e) { e.inert = true; e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }) } }} dangerouslySetInnerHTML={{ __html: ghost }} />}
-      {sheet?.type === 'wallet' && <WalletEdit x={wallets.find((w) => w.key === sheet.at)} all={wallets} onClose={() => setSheet(null)} pick={(value, pick) => setSheet({ ...sheet, over: { value, pick } })}
-        onSave={(x) => setWallets(x.key ? wallets.map((w) => (w.key === x.key ? x : w)) : [...wallets, row(x)])} onRemove={(x) => setWallets(wallets.filter((w) => w !== x))} />}
-      {sheet?.type === 'pot' && <OwnPot account={kind} have={pots.map((p) => p.name)} onClose={() => setSheet(null)} onAdd={(nm) => setPots([...pots, { k: `own${n++}`, kind: 'own', name: nm }])} />}
-      {sheet?.type === 'join' && <Join knownName={knownName} onClose={() => setSheet(null)} store={store} />}
-      {(sheet?.type === 'cur' || sheet?.over) && <CurrencySheet value={(sheet.over || sheet).value} onPick={(sheet.over || sheet).pick} used={wallets.map((w) => w.cur)} onClose={() => setSheet(sheet.over ? { ...sheet, over: null } : null)} />}
     </div>
   )
 }
@@ -209,37 +221,59 @@ function Fader({ name, v, T, on, sym, onPick, onChange }) {
   )
 }
 
-function WalletEdit({ x, all, onClose, onSave, onRemove, pick }) {
-  const { say } = useMoney(), [kind, setKind] = useState('Bank'), [name, setName] = useState(x?.name || ''), [cur, setCur] = useState(x?.cur || BASE), have = all.map((w) => w.name)
-  const own = x || kind === 'Bank' || kind === 'Other', ideas = walletIdeas(x ? 'Bank' : kind, cur, have)
-  const save = () => { const nm = own ? name.trim() : uniqueName(kind, have); if (!nm && !x) return say('Add a name first'); onSave(x ? { ...x, name: nm, cur } : { name: nm, cur, kind }); onClose() }
+// Currencies open in the phone's own list, so nothing slides over the page
+const COMMON = ['GHS', 'USD', 'EUR', 'GBP', 'NGN', 'XOF']
+const ALL = Object.keys(CURRENCIES).filter((c) => !COMMON.includes(c)).sort((a, b) => curName(a).localeCompare(curName(b)))
+function CurSelect({ value, onChange, label, className, children }) {
+  const opt = (c) => <option key={c} value={c}>{`${curName(c)}, ${c}`}</option>
+  return <label className={`cus ${className}`}>{children}<select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}><optgroup label="Common">{COMMON.map(opt)}</optgroup><optgroup label="All">{ALL.map(opt)}</optgroup></select></label>
+}
+
+// Name, currency and balance are all typed right in the row. Tapping it shows a few names to pick from.
+function WalletRow({ x, color, open, have, onOpen, onChange, onRemove }) {
+  const typed = x.name.trim().toLowerCase(), names = walletNames(x.kind, have)
+  const ideas = x.was || names.some((v) => v.toLowerCase() === typed) ? [] : names.filter((v) => v.toLowerCase().includes(typed)).slice(0, 8)
+  const call = (name) => onChange({ name, ...(SAVING_WALLET.test(name) ? { save: true } : {}), ...(DOLLAR_WALLET.test(name) ? { cur: 'USD' } : {}) })
   return (
-    <Panel title={x ? walletName(x) : 'Add a wallet'} onClose={onClose}>
-      {!x && <Select first label="Wallet" value={kind} onChange={(v) => { setKind(v); setCur(DOLLAR_WALLET.test(v) ? 'USD' : BASE) }} list={WALLET_KINDS.map((k) => [k, k])} />}
-      {own && <><F label="Name" first={!!x}><input value={name} onChange={(e) => setName(e.target.value)} placeholder={example(ideas, 'Name')} autoComplete="off" maxLength={40} /></F><Suggest options={ideas} value={name} quiet={!!x?.name} onPick={(i) => setName(i.v)} /></>}
-      <div className="lr" style={{ alignItems: 'center', marginTop: 14 }}><span className="m">Currency</span><CurPill c={cur} onClick={() => pick(cur, setCur)} /></div>
-      <div className="bs"><Btn onClick={save}>{x ? 'Save' : 'Add'}</Btn>{x && !x.was && <Btn kind="o" onClick={() => { onRemove(x); onClose() }}>Remove</Btn>}</div>
-    </Panel>
+    <div className={`wl ${open ? 'op' : ''}`} onFocus={onOpen} onClick={onOpen}>
+      <div className="w1">
+        <i style={{ background: color }} />
+        <span className="g"><input className="wn" value={x.name} onChange={(e) => call(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder={x.kind || 'Wallet name'} aria-label="Wallet name" autoFocus={x.fresh && !x.name} autoComplete="off" maxLength={40} enterKeyHint="done" />
+          <CurSelect className="cu" value={x.cur} onChange={(cur) => onChange({ cur })} label={`${walletName(x)} currency`}><span>{x.cur}</span><Tic k="chev" s={11} />{x.save && <span>Savings</span>}</CurSelect></span>
+        <NumInput value={x.b} onChange={(b) => onChange({ b })} aria-label={`${walletName(x)} balance in ${x.cur}`} />
+      </div>
+      {open && <div className="w2" ref={near}>
+        {ideas.length > 0 && <div className="sgs">{ideas.map((v) => <button type="button" key={v} className="chip sg" onClick={() => call(v)}><Tx>{v}</Tx></button>)}</div>}
+        <div className="lr"><button type="button" className={`ck ${x.save ? 'on' : ''}`} aria-pressed={x.save} onClick={() => onChange({ save: !x.save })}><span className="bx">{x.save && <Ic k="ok" s={14} />}</span>Savings or investment</button>{onRemove && <Lnk onClick={(e) => { e.stopPropagation(); onRemove() }}>Remove</Lnk>}</div>
+      </div>}
+    </div>
   )
 }
-function OwnPot({ account, have, onAdd, onClose }) {
-  const { say } = useMoney(), [name, setName] = useState(''), ideas = potIdeas(account, have)
-  return <Panel title="Your own pot" onClose={onClose}><F label="Name" first><input value={name} onChange={(e) => setName(e.target.value)} placeholder={example(ideas, 'Name')} maxLength={24} autoComplete="off" /></F><Suggest options={ideas} value={name} onPick={(x) => setName(x.v)} /><div className="bs"><Btn onClick={() => { if (!name.trim()) return say('Add a name first'); onAdd(name.trim()); onClose() }}>Add</Btn></div></Panel>
-}
-function Join({ knownName, onClose, store }) {
-  const [code, setCode] = useState(''), [name, setName] = useState(knownName || ''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
-  const join = async () => {
-    if (code.replace(/[^A-Za-z0-9]/g, '').length < 6) return setMsg('The code has 6 letters.')
+
+// Joining someone else's household: the code is typed right under the choice it belongs to
+function Join({ name, store }) {
+  const [on, setOn] = useState(false), [code, setCode] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
+  const ready = code.length === 6
+  const join = async (e) => {
+    e.preventDefault()
+    if (!ready) return setMsg('The code has 6 letters.')
     setBusy(true); setMsg('')
     try {
       if (!(await store.canSwitch())) throw new Error('Connect to the internet first.')
-      if (name.trim() && name.trim() !== knownName) await supabase.auth.updateUser({ data: { name: name.trim() } })
+      if (name.trim()) await supabase.auth.updateUser({ data: { name: name.trim() } })
       const { data, error } = await supabase.rpc('join_household', { p_code: code })
       if (error) throw error
-      if (data?.status === 'ok' || data?.status === 'already') { onClose(); return store.switchHousehold() }
+      if (data?.status === 'ok' || data?.status === 'already') return store.switchHousehold()
       setMsg(data?.status === 'limit' ? 'Too many tries today. Try again tomorrow.' : 'That code did not work. Codes work once and last 7 days.')
-    } catch (e) { setMsg(e.message || 'Could not join. Try again.') }
+    } catch (x) { setMsg(x.message || 'Could not join. Try again.') }
     setBusy(false)
   }
-  return <Panel title="Join a household" onClose={onClose}><p style={{ marginTop: -6 }}>Ask someone in it for a code. They get one in Settings, under People.</p><F label="Your name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ama" maxLength={40} autoComplete="given-name" /></F><F label="Code"><input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="6 letters" autoComplete="off" autoCapitalize="characters" /></F>{msg && <p className="neg" role="alert">{msg}</p>}<div className="bs"><Btn onClick={join} disabled={busy}>{busy ? 'One moment' : 'Join'}</Btn></div></Panel>
+  if (!on) return <button type="button" className="hc" onClick={() => setOn(true)}>Joining someone? <b>Use a code</b></button>
+  return (
+    <form className="jn" onSubmit={join}>
+      <span><input value={code} onChange={(e) => { setCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6)); setMsg('') }} placeholder="6 letter code" aria-label="Household code" autoFocus autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="go" />
+        <button type="submit" className="btn y" aria-disabled={!ready || busy}><Tx>{busy ? 'One moment' : 'Join'}</Tx></button></span>
+      {msg && <p role="alert">{msg}</p>}
+    </form>
+  )
 }

@@ -4,6 +4,9 @@
 // opened; everything logged after that moment (and dated on or after that day) moves it.
 // "Everything else" holds whatever is in the wallets but not in another pot.
 //
+// Savings: a wallet marked as savings (treasury bills, a fund, a fixed deposit) belongs to a
+// Savings pot. That pot holds the wallet's whole balance plus anything set aside elsewhere.
+//
 // Amounts are kept in cedis ("base") so pots can be added up; a wallet keeps its own currency.
 import { CURRENCIES } from './currencies'
 import { CATEGORIES } from './constants'
@@ -24,7 +27,7 @@ export const KIND = {
   save: { n: 'Savings', type: 'plain', noun: '', ic: 'save', want: 800, cats: ['Emergency', 'Big buys'] },
   own: { n: '', type: 'plain', noun: 'Due', ic: 'other', want: 0, cats: [] },
 }
-export const PRESETS = { household: ['supplies', 'home', 'car', 'family', 'giving', 'other'], personal: ['daily', 'subs', 'save', 'other'] }
+export const PRESETS = { household: ['supplies', 'home', 'car', 'family', 'giving', 'save', 'other'], personal: ['daily', 'subs', 'save', 'other'] }
 export const potIcon = (p) => KIND[p?.kind]?.ic || 'other'
 export const potNoun = (p) => KIND[p?.kind]?.noun || 'Due'
 export const potCats = (p) => (p?.kind === 'supplies' ? CATEGORIES : p?.categories || [])
@@ -75,13 +78,15 @@ export function formatter({ main = BASE, rates, hide = false }) {
 /* ---------- balances ---------- */
 const after = (x, box) => Date.parse(x.loggedAt || 0) >= Date.parse(box.openedAt) && x.date >= localDay(box.openedAt)
 
-export function buildMoney({ pots = [], wallets = [], entries = [], bills = [], transactions = [], rates, budget = 0, now = today(), remindDays = 3 }) {
+export function buildMoney({ pots = [], wallets = [], entries = [], bills = [], transactions = [], rates, budget = 0, now = today(), remindDays = 3, savings = {}, goals = {} }) {
   const W = [...wallets].sort((a, b) => a.sort - b.sort || (a.id < b.id ? -1 : 1))
   const P = [...pots].sort((a, b) => (a.kind === 'other') - (b.kind === 'other') || a.sort - b.sort || (a.id < b.id ? -1 : 1))
   const other = P.find((p) => p.kind === 'other'), supplies = P.find((p) => p.kind === 'supplies')
   const potIds = new Set(P.map((p) => p.id)), rate = (c) => rates[c] || 1
   const home = (id) => (id && potIds.has(id) ? id : other?.id || null)
   const first = W[0]
+  const saves = P.filter((p) => p.kind === 'save')
+  const heldIn = Object.fromEntries(W.filter((w) => savings[w.id] && saves.length).map((w) => [w.id, (saves.find((p) => p.id === savings[w.id]) || saves[0]).id]))
 
   // One list of payments, whichever table they live in
   const tx = []
@@ -117,23 +122,37 @@ export function buildMoney({ pots = [], wallets = [], entries = [], bills = [], 
       if (e.walletId === w.id) bal -= Number(e.amount) || 0
       if (e.toWalletId === w.id) bal += Number(e.toAmount) || 0
     }
-    return { ...w, balance: r2(bal), spent: r2(spent), base: r2(bal * rate(w.currency)) }
+    return { ...w, balance: r2(bal), spent: r2(spent), base: r2(bal * rate(w.currency)), saves: heldIn[w.id] || null }
   })
   const total = r2(sumOf(outs, (w) => w.base))
 
   const monthTx = tx.filter((t) => t.date.slice(0, 7) === mk)
+  // What went into a savings pot this month, less what came back out
+  const addedTo = (p, held) => {
+    const own = new Set(held.map((w) => w.id)); let sum = 0
+    for (const e of entries) {
+      if (e.date.slice(0, 7) !== mk) continue
+      const base = Number(e.base) || 0
+      if (e.kind === 'move') sum += (e.toPotId === p.id ? base : 0) - (e.potId === p.id ? base : 0)
+      else if (e.kind === 'swap') sum += (own.has(e.toWalletId) ? base : 0) - (own.has(e.walletId) ? base : 0)
+      else if (e.kind === 'in' && own.has(e.walletId)) sum += base
+    }
+    return r2(sum)
+  }
   const pw = P.map((p) => {
     const mine = monthTx.filter((t) => !t.in && t.potId === p.id)
     let bal = Number(p.opening) || 0
     if (p.kind !== 'other') {
-      for (const t of tx) if (!t.in && t.potId === p.id && after(t, p)) bal -= t.base
+      // A payment out of one of the pot's own wallets has already left that wallet's balance
+      for (const t of tx) if (!t.in && t.potId === p.id && heldIn[t.walletId] !== p.id && after(t, p)) bal -= t.base
       for (const e of entries) {
         if (e.kind !== 'move' || !after(e, p)) continue
         if (e.potId === p.id) bal -= Number(e.base) || 0
         if (e.toPotId === p.id) bal += Number(e.base) || 0
       }
     }
-    return { ...p, plan: p.kind === 'supplies' ? budget || p.plan || 0 : p.plan || 0, balance: r2(bal), month: mine, spent: r2(sumOf(mine, (t) => t.base)) }
+    const held = outs.filter((w) => w.saves === p.id), aside = r2(bal)
+    return { ...p, plan: p.kind === 'supplies' ? budget || p.plan || 0 : p.plan || 0, balance: r2(bal + sumOf(held, (w) => w.base)), month: mine, spent: r2(sumOf(mine, (t) => t.base)), ...(p.kind === 'save' ? { held, aside, goal: Number(goals[p.id]) || 0, added: addedTo(p, held) } : {}) }
   })
   const rest = pw.find((p) => p.kind === 'other')
   if (rest) rest.balance = r2(total - sumOf(pw.filter((p) => p !== rest), (p) => p.balance))
@@ -148,7 +167,7 @@ export function buildMoney({ pots = [], wallets = [], entries = [], bills = [], 
   })
 
   return {
-    now, remindDays, wallets: outs, pots: pw, bills: B, tx, monthTx, total,
+    now, remindDays, wallets: outs, payFrom: outs.some((w) => !w.saves) ? outs.filter((w) => !w.saves) : outs, pots: pw, bills: B, tx, monthTx, total,
     pot: (id) => pw.find((p) => p.id === id), wallet: (id) => outs.find((w) => w.id === id), other: rest, supplies: pw.find((p) => p.kind === 'supplies'),
     spent: r2(sumOf(monthTx.filter((t) => !t.in), (t) => t.base)), earned: r2(sumOf(monthTx.filter((t) => t.in), (t) => t.base)),
   }
@@ -245,8 +264,9 @@ export const newEntry = (x) => ({
   category: '', store: '', oneOff: false, billId: null, source: 'typed', date: today(), loggedAt: new Date().toISOString(), ...x,
 })
 export const newWallet = (x) => ({ id: uid(), name: 'Wallet', currency: BASE, opening: 0, openedAt: new Date().toISOString(), sort: 0, ...x })
+const ORDER = ['supplies', 'home', 'car', 'family', 'giving', 'other', 'daily', 'subs', 'save']
 // The ready-made pots have one id per account, so two people setting up at once can't make them twice
 export const newPot = (kind, hid, x = {}) => ({
   id: kind === 'own' ? uid() : `${hid}:${kind}`, kind, type: KIND[kind].type, name: KIND[kind].n, plan: 0, opening: 0, openedAt: new Date().toISOString(),
-  categories: kind === 'supplies' ? [] : [...KIND[kind].cats], butlerName: '', sort: Math.max(0, [...PRESETS.household, ...PRESETS.personal].indexOf(kind)), ...x,
+  categories: kind === 'supplies' ? [] : [...KIND[kind].cats], butlerName: '', sort: Math.max(0, ORDER.indexOf(kind)), ...x,
 })

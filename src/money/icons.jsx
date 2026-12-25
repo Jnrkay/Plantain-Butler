@@ -52,7 +52,7 @@ export function Ic({ k, s = 22 }) {
   )
 }
 // Small icons beside text, cut to their drawn edge so they line up with it
-const BOX = { swap: [3.2, 3.2, 17.6, 17.6], ok: [3.2, 5.2, 17.6, 13.6], next: [8.2, 4.2, 8.6, 15.6], chev: [5.2, 8.2, 13.6, 7.6], flip: [7.2, 4.2, 9.6, 15.6] }
+const BOX = { plus: [4.2, 4.2, 15.6, 15.6], swap: [3.2, 3.2, 17.6, 17.6], ok: [3.2, 5.2, 17.6, 13.6], next: [8.2, 4.2, 8.6, 15.6], chev: [5.2, 8.2, 13.6, 7.6], flip: [7.2, 4.2, 9.6, 15.6] }
 export function Tic({ k, s = 15 }) {
   const b = BOX[k], z = (s / 24) * 1.1
   return (

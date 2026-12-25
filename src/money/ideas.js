@@ -36,8 +36,13 @@ export const catIdeas = (pot, words = '') => {
   const hit = CAT_WORDS.find((x) => x[0].test(String(words).toLowerCase()))
   return [...new Set([...(hit ? [hit[1]] : []), ...(CATS[pot?.kind] || CATS.own)])].filter((x) => !has(potCats(pot), x)).map(v)
 }
-export const potIdeas = (account, have) => POT_IDEAS[account].filter((n) => !has(have, n)).map(v)
-export const walletIdeas = (kind, cur, have) => (kind === 'Other' ? ['Susu box', 'Safe at home', 'Prepaid card'] : cur !== 'GHS' ? ['Business account', 'Savings account'] : BANKS).filter((n) => !has(have, n)).map(v)
-export const WALLET_KINDS = ['Bank', 'MTN MoMo', 'Telecel Cash', 'AT Money', 'Cash', 'Susu', 'Payoneer', 'Grey', 'Wise', 'PayPal', 'Other']
+const SAVE_IDEAS = ['Emergency fund', 'House', 'School fees', 'Travel']
+export const potIdeas = (account, have, saving) => (saving ? SAVE_IDEAS : POT_IDEAS[account]).filter((n) => !has(have, n)).map(v)
+export const walletIdeas = (kind, cur, have) => (kind === 'Other' ? ['Susu box', 'Safe at home', 'Prepaid card'] : cur !== 'GHS' ? ['Business account', 'Dollar account'] : BANKS).filter((n) => !has(have, n)).map(v)
+// Names offered while adding a wallet during setup
+export const walletNames = (kind, have) => (kind === 'Bank' ? ['GTBank', ...BANKS] : ['MTN MoMo', 'Telecel Cash', 'AT Money', 'GTBank', 'Payoneer', 'Treasury bills', 'Susu', 'Cash']).filter((n) => !has(have, n))
+export const WALLET_KINDS = ['Bank', 'MTN MoMo', 'Telecel Cash', 'AT Money', 'Cash', 'Payoneer', 'Grey', 'Wise', 'PayPal', 'Other']
+export const SAVING_KINDS = ['Savings account', 'Treasury bills', 'Fixed deposit', 'Mutual fund', 'Shares', 'Susu', 'Pension']
+export const SAVING_WALLET = /saving|treasury|t-?bill|fixed deposit|mutual fund|\bfund\b|shares|stocks|susu|pension|invest/i
 export const DOLLAR_WALLET = /Payoneer|Grey|Wise|PayPal/
 export const uniqueName = (n, have) => { const k = have.filter((x) => x.startsWith(n)).length; return k ? `${n} ${k + 1}` : n }

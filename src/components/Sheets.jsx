@@ -120,13 +120,13 @@ function LineEditor({ line, onChange, onRemove }) {
 
 // Which wallet a purchase came from; hidden while there's only one
 function PaidFrom({ money, value, onChange }) {
-  const list = money?.m.wallets || []
+  const list = money?.m.payFrom || []
   if (list.length < 2) return null
   return <Field label="PAID FROM"><SelectInput value={value} onChange={onChange} options={list.map((w) => ({ value: w.id, label: w.currency === 'GHS' ? w.name : `${w.name}, ${w.currency}` }))} /></Field>
 }
 
 function ReceiptSheet({ onClose, addTransaction, profile, model, markProgress, money: cash }) {
-  const [walletId, setWalletId] = useState(cash?.m.wallets[0]?.id || '')
+  const [walletId, setWalletId] = useState(cash?.m.payFrom[0]?.id || '')
   // Tell Butler the types this household already uses, so new receipts land in the same groups
   const known = Object.values(model || {}).map((t) => t.type).slice(0, 60)
   const typeHint = known.length ? ` Prefer these existing types when they fit: ${known.join(', ')}.` : ''
@@ -288,7 +288,7 @@ Valid categories: ${CATEGORIES.join(', ')}. If unsure, use "Other".`,
 
 /* ================= M4 · Add items manually (23:7342) ================= */
 function ManualAddSheet({ onClose, addTransaction, profile, inventory, model, money: cash }) {
-  const [walletId, setWalletId] = useState(cash?.m.wallets[0]?.id || '')
+  const [walletId, setWalletId] = useState(cash?.m.payFrom[0]?.id || '')
   const blank = () => ({ id: uid(), item: '', qty: 1, price: '', category: 'Other', brand: '', productType: '' })
   const [store, setStore] = useState(profile?.stores?.[0] || '')
   const [date, setDate] = useState(today())
@@ -514,13 +514,13 @@ function DietarySheet({ onClose, profile, saveProfile }) {
   )
 }
 
-function ClearSheet({ onClose, openSheet, inventory, transactions, shoppingList, saveInv, saveTx, saveSL, saveBudgets, saveProfile }) {
+function ClearSheet({ onClose, openSheet, profile, inventory, transactions, shoppingList, saveInv, saveTx, saveSL, saveBudgets, saveProfile }) {
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
   const options = [
     { key: 'inv', label: 'Inventory', meta: plural(inventory.length, 'item'), title: 'Clear inventory?', body: `This removes all ${plural(inventory.length, 'tracked item')}. Your transactions, budgets and household profile stay as they are.`, cta: `Clear ${plural(inventory.length, 'item')}`, run: () => saveInv([]) },
     { key: 'tx', label: 'Transactions', meta: plural(transactions.length, 'purchase'), title: 'Clear transactions?', body: `This removes ${plural(transactions.length, 'logged purchase')} and the insights built from them. What they took from your wallets goes back. Inventory stays as it is.`, cta: `Clear ${plural(transactions.length, 'purchase')}`, run: () => saveTx([]) },
     { key: 'sl', label: 'Shopping list', meta: plural(shoppingList.length, 'item'), title: 'Clear shopping list?', body: `This empties your list of ${plural(shoppingList.length, 'item')}.`, cta: 'Clear list', run: () => saveSL([]) },
-    { key: 'all', label: 'Everything', meta: 'Start over', title: 'Clear everything?', body: 'This removes inventory, purchases, your shopping list, budgets and profile. Your wallets, pots and bills stay.', cta: 'Clear everything', run: () => { saveInv([]); saveTx([]); saveSL([]); saveBudgets({}); saveProfile({ ...DEFAULT_PROFILE, onboarded: true }) } },
+    { key: 'all', label: 'Everything', meta: 'Start over', title: 'Clear everything?', body: 'This removes inventory, purchases, your shopping list, budgets and profile. Your wallets, pots and bills stay.', cta: 'Clear everything', run: () => { saveInv([]); saveTx([]); saveSL([]); saveBudgets({}); saveProfile({ ...DEFAULT_PROFILE, onboarded: true, ...Object.fromEntries(['household', 'savings', 'goals'].filter((k) => profile?.[k]).map((k) => [k, profile[k]])) }) } },
   ]
   return (
     <Sheet onClose={onClose} label="Clear data">

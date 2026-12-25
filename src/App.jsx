@@ -125,7 +125,7 @@ export default function App() {
 
   // `walletId`: what it was paid from. `stock: false` logs the spending without adding to stock.
   const addTransaction = (items, shop, date, { walletId, stock = true } = {}) => {
-    const wallet = wallets.find((w) => w.id === walletId) || [...wallets].sort((a, b) => a.sort - b.sort)[0], rate = money.rates[wallet?.currency] || 1
+    const wallet = wallets.find((w) => w.id === walletId) || money.m.payFrom[0], rate = money.rates[wallet?.currency] || 1
     let inv = store.inventory.map(clean)
     const newTx = items.map((it) => {
       const name = String(it.item).trim()

@@ -11,13 +11,15 @@ function useTaps(bar) {
   const [taps, setTaps] = useState(() => read()[bar] || {})
   return [known(taps), (k) => { const all = read(), mine = { ...(all[bar] || {}), [k]: (all[bar]?.[k] || 0) + 1 }; try { localStorage.setItem(KEY, JSON.stringify({ ...all, [bar]: mine })) } catch { /* ignore */ } setTaps(mine) }]
 }
-const Bar = ({ label, kind, bare, children }) => <div className="mb"><nav className={`id-tabs pb-tabbar ${kind} ${bare ? 'bare' : ''}`} aria-label={label}>{children}</nav></div>
+// The bar is only as wide as what is in it. The space between icons shrinks before the bar can touch the edges.
+const Bar = ({ label, kind, bare, n, children }) => <div className="mb"><nav className={`id-tabs pb-tabbar ${kind} ${bare ? 'bare' : ''}`} style={{ '--n': n }} aria-label={label}>{children}</nav></div>
 
+const TABS = [['home', 'Home', 'home'], ['up', 'Coming up', 'cal'], ['butler', 'Butler', 'chat']]
 export function MainNav({ tab, onTab, onAdd }) {
   const [bare, hit] = useTaps('main')
   return (
-    <Bar label="Main" kind="main" bare={bare}>
-      {[['home', 'Home', 'home'], ['up', 'Coming up', 'cal'], ['butler', 'Butler', 'chat']].map(([k, l, i]) => <button type="button" key={k} className={tab === k ? 'on' : ''} aria-label={l} aria-current={tab === k ? 'page' : undefined} onClick={() => { hit(k); onTab(k) }}><Ic k={i} s={20} />{tab === k && !bare && <Tx>{l}</Tx>}</button>)}
+    <Bar label="Main" kind="main" bare={bare} n={TABS.length + 1}>
+      {TABS.map(([k, l, i]) => <button type="button" key={k} className={tab === k ? 'on' : ''} aria-label={l} aria-current={tab === k ? 'page' : undefined} onClick={() => { hit(k); onTab(k) }}><Ic k={i} s={20} />{tab === k && !bare && <Tx>{l}</Tx>}</button>)}
       <button type="button" className="plus" onClick={onAdd} aria-label="Add"><Ic k="plus" s={20} /></button>
     </Bar>
   )
@@ -25,7 +27,7 @@ export function MainNav({ tab, onTab, onAdd }) {
 export function PotNav({ name, tabs, tab, onTab }) {
   const [bare, hit] = useTaps('pot')
   return (
-    <Bar label={name} kind="p" bare={bare}>
+    <Bar label={name} kind="p" bare={bare} n={tabs.length}>
       {tabs.map(([k, i, l]) => <button type="button" key={k} className={tab === k ? 'on' : ''} aria-label={l} aria-current={tab === k ? 'page' : undefined} onClick={() => { hit(k); onTab(k) }}><Icon name={`${i}@${tab === k ? 18 : 20}`} color="currentColor" />{tab === k && !bare && <Tx>{l}</Tx>}</button>)}
     </Bar>
   )

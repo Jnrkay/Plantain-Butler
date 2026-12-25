@@ -1,6 +1,6 @@
 // Joins the store to the money screens: balances, what each tap does, and small per-phone choices
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BASE, buildMoney, formatter, newEntry, nextDue, dayLabel, potCats, r2, recall, today } from '../lib/money'
+import { BASE, buildMoney, formatter, newEntry, newPot, nextDue, dayLabel, potCats, r2, recall, today } from '../lib/money'
 import { useRates } from '../lib/rates'
 import { supabase } from '../lib/supabase'
 import { initials, monthlyBudget } from '../lib/derive'
@@ -29,13 +29,13 @@ function usePeople(store) {
 
 export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
   const rates = useRates(), now = useToday(), people = usePeople(store)
-  const settings = store.settings || { main: BASE, remindDays: 3 }, { wallets, pots, entries, bills, transactions } = store, budget = monthlyBudget(store.profile)
+  const settings = store.settings || { main: BASE, remindDays: 3 }, { savings, goals } = store.profile || {}, { wallets, pots, entries, bills, transactions } = store, budget = monthlyBudget(store.profile)
   const [ui, setUi] = useState(() => ({ hide: false, view: 'pots', range: '6', ...read(UI_KEY, {}) }))
   const choose = useCallback((patch) => setUi((u) => { const n = { ...u, ...patch }; write(UI_KEY, n); return n }), [])
   const [spent, setSpent] = useState(false), [sheet, setSheet] = useState(null), [picker, setPicker] = useState(null), [toast, setToast] = useState(null), [jump, setJump] = useState(null), [busy, setBusy] = useState('')
   const [at, setAt] = useState({ tab: 'home', page: null, pot: null, potTab: 'home', cat: '' })
 
-  const m = useMemo(() => buildMoney({ pots, wallets, entries, bills, transactions, rates, budget, now, remindDays: settings.remindDays }), [pots, wallets, entries, bills, transactions, rates, budget, now, settings.remindDays])
+  const m = useMemo(() => buildMoney({ pots, wallets, entries, bills, transactions, rates, budget, now, remindDays: settings.remindDays, savings, goals }), [pots, wallets, entries, bills, transactions, rates, budget, now, settings.remindDays, savings, goals])
   const f = useMemo(() => formatter({ main: settings.main, rates, hide: ui.hide }), [settings.main, rates, ui.hide])
   const live = useRef(m); live.current = m
 
@@ -46,6 +46,19 @@ export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
     setAt((a) => (pot ? { ...a, tab: 'home', page: null, pot, potTab: tab || 'home', cat: cat || '' } : page ? { ...a, tab: 'home', page, pot: null } : { ...a, tab: tab || a.tab, page: null, pot: null }))
     window.scrollTo(0, 0)
   }, [])
+
+  // Shared by everyone in the account: its name, which wallets are savings, and savings goals
+  const share = useCallback((patch) => store.saveProfile({ ...(store.current().profile || { ...store.defaultProfile, onboarded: true }), ...patch }), [store.saveProfile, store.current, store.defaultProfile])
+  const shared = () => store.current().profile || {}
+  const setGoal = (potId, amount) => { if ((shared().goals?.[potId] || 0) !== amount) share({ goals: { ...shared().goals, [potId]: amount } }) }
+  const markSavings = (walletId, on, potId) => {
+    const was = shared().savings || {}
+    if (!on) { if (was[walletId]) { const { [walletId]: _gone, ...left } = was; share({ savings: left }) } return }
+    let id = potId || m.pots.find((p) => p.kind === 'save')?.id
+    if (!id) { const p = newPot('save', store.householdId); id = p.id; store.update('pots', (l) => [...l, p]) }
+    if (was[walletId] !== id) share({ savings: { ...was, [walletId]: id } })
+  }
+  const rename = (name) => { const n = name.trim().slice(0, 30); if (n !== (shared().household || '')) act(() => share({ household: n }), n ? `Now called ${n}` : 'Name removed') }
 
   const learnCategory = (pot, category) => { if (category && !potCats(pot).includes(category)) store.update('pots', (l) => l.map((p) => (p.id === pot.id ? { ...p, categories: [...p.categories, category] } : p))) }
   // What House supplies buys lives with the stock, so its own screens keep working
@@ -65,7 +78,7 @@ export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
   }, fill ? 'Pots filled' : `${f.of(amount, wallet.currency)} added to ${wallet.name}`)
 
   // Where this bill was paid from last time, else the first wallet
-  const usualWallet = (b) => m.wallet(m.tx.find((t) => t.ref.billId === b.id)?.walletId) || m.wallet(recall(m, b.name)?.walletId) || m.wallets[0]
+  const usualWallet = (b) => m.wallet(m.tx.find((t) => t.ref.billId === b.id)?.walletId) || m.wallet(recall(m, b.name)?.walletId) || m.payFrom[0]
   const payBill = (b, walletId) => {
     const w = m.wallet(walletId) || usualWallet(b), p = m.pot(b.potId)
     if (b.amount && !w) return say('Add a wallet first')
@@ -94,17 +107,20 @@ export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
   }
   const deleteTx = (t) => act(() => (t.src === 'shop' ? removePurchase(t.ref) : store.update('entries', (l) => l.filter((r) => r.id !== t.ref.id))), 'Deleted')
 
-  const tunePot = (p, x, into) => {
+  const tunePot = (p, { goal, ...x }, into) => {
     const target = into && m.pot(into)
     act(() => {
+      if (goal !== undefined && !target) setGoal(p.id, goal)
       if (p.kind === 'supplies') { store.saveProfile({ ...(store.profile || {}), monthlyBudget: x.plan }); return store.update('pots', (l) => l.map((r) => (r.id === p.id ? { ...r, name: x.name, plan: x.plan } : r))) }
       if (!target) return store.update('pots', (l) => l.map((r) => (r.id === p.id ? { ...r, ...x } : r)))
       const to = (id) => (id === p.id ? target.id : id)
       store.update('entries', (l) => l.map((e) => (e.potId === p.id || e.toPotId === p.id ? { ...e, potId: to(e.potId), toPotId: to(e.toPotId), category: e.potId === p.id && e.kind === 'out' && !e.category ? p.name.slice(0, 24) : e.category } : e)))
       store.update('bills', (l) => l.map((b) => (b.potId === p.id ? { ...b, potId: target.id } : b)))
+      const mine = shared().savings || {}
+      if (Object.values(mine).includes(p.id)) share({ savings: Object.fromEntries(Object.entries(mine).filter(([, v]) => v !== p.id || target.kind === 'save').map(([k, v]) => [k, to(v)])) })
       store.update('pots', (l) => l.filter((r) => r.id !== p.id).map((r) => (r.id === target.id ? { ...r, plan: r2((r.plan || 0) + (p.plan || 0)), categories: [...new Set([...r.categories, ...(p.categories.length ? p.categories : [p.name])])] } : r)))
       // The two balances add up exactly, whenever each pot was opened
-      const s = store.current(), was = r2(target.balance + p.balance), is = buildMoney({ ...s, rates, budget, now }).pot(target.id).balance
+      const s = store.current(), was = r2(target.balance + p.balance), is = buildMoney({ ...s, rates, budget, now, savings: s.profile?.savings, goals }).pot(target.id).balance
       if (target.kind !== 'other' && r2(was - is)) store.update('pots', (l) => l.map((r) => (r.id === target.id ? { ...r, opening: r2(r.opening + was - is) } : r)))
     }, target ? `Merged into ${target.name}` : 'Saved')
     if (target) go({ pot: target.id })
@@ -125,7 +141,7 @@ export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
       const ready = !!store.current().settings?.setupAt
       setAt({ tab: 'home', page: null, pot: null, potTab: 'home', cat: '' })
       window.scrollTo(0, 0)
-      if (ready) say(`Now in ${kind === 'personal' ? 'Personal' : 'Household'}`)
+      if (ready) say(`Now in ${kind === 'personal' ? 'Personal' : store.current().profile?.household || 'Household'}`)
     } catch { say('Connect to the internet first') }
     setBusy('')
   }
@@ -136,6 +152,7 @@ export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
     at, tab: at.tab, go, back: () => { setAt((a) => ({ ...a, page: null, pot: null })); window.scrollTo(0, 0) }, openPot: (pot, potTab) => { setSheet(null); setAt((a) => ({ ...a, tab: 'home', page: null, pot, potTab: potTab || 'home', cat: '' })); window.scrollTo(0, 0) },
     sheet, open: (type, props = {}) => { setToast(null); setSheet({ type, n: Date.now(), ...props }) }, close: () => setSheet(null),
     picker, closePicker: () => setPicker(null), pickCurrency: (value, pick) => setPicker({ value, pick: pick === 'main' ? (main) => store.saveSettings({ main }) : pick }),
+    homeName: store.account === 'household' ? store.profile?.household || 'Household' : 'Personal', rename, setGoal, markSavings,
     toast, clearToast: () => setToast(null), say, act, spend, earn, payBill, usualWallet, editTx, deleteTx, tunePot, removeWallet, switchTo, saveSettings: store.saveSettings, dayLabel,
   }
 }

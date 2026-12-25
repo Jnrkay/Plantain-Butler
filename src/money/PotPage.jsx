@@ -4,7 +4,7 @@ import { M, MONTHS, at, dayLabel, many, potIcon, potNoun, sumOf } from '../lib/m
 import { Icon } from '../components/ui'
 import { useMoney } from './ctx'
 import { Ic, Tic } from './icons'
-import { Amt, Btn, None, Opts, Roll, Tx } from './parts'
+import { Amt, Btn, Flag, Lnk, None, Opts, Roll, Sec, Tx } from './parts'
 import { BillRow } from './rows'
 
 const CAT_ICON = { Rent: 'rent', 'Power and water': 'bills', 'Internet and TV': 'subs', 'House help': 'family', Fuel: 'car', 'Car care': 'car', 'Insurance and papers': 'doc', Rides: 'car', School: 'school', Health: 'health', Church: 'church', 'Family support': 'family', 'Eating out': 'eating', Clothes: 'clothes', Apps: 'subs', Emergency: 'save' }
@@ -88,6 +88,35 @@ function PotHome({ p }) {
               <div className="nx"><span><b>{unsorted ? `${many(unsorted, 'payment')} to sort` : 'All sorted'}</b>{unsorted > 0 && <em>Add a category to see where it goes</em>}</span>
                 {unsorted > 0 && <button type="button" className="go" onClick={() => go({ pot: p.id, tab: 'spend', cat: UNSORTED })} aria-label="Sort them"><Icon name="arrow@18" /></button>}</div></>
           )}
+        </div>
+      </div>
+    </>
+  )
+}
+
+// A savings pot: how close the goal is, and where the money actually sits
+function SaveHome({ p }) {
+  const { m, f, open } = useMoney(), left = p.goal - p.balance
+  return (
+    <>
+      <PotHero p={p} />
+      {p.goal > 0
+        ? <button type="button" className="goal" onClick={() => open('tune', { id: p.id })} aria-label="Change the goal">
+          <span className="lr"><span className="l10">Goal</span><span className="n">{left > 0.004 ? <><Amt>{f.money(left)}</Amt> to go</> : 'Reached'}</span></span>
+          <span className="bc"><i style={{ width: `${Math.max(0, Math.min(100, (p.balance / p.goal) * 100))}%` }} /></span>
+          <span className="lr"><span className="l10">{Math.max(0, Math.round((p.balance / p.goal) * 100))}%</span><span className="l10 n"><Amt>{f.money(p.goal)}</Amt></span></span>
+        </button>
+        : <div className="bs" style={{ marginTop: 16 }}><Btn kind="o" onClick={() => open('tune', { id: p.id })}>Set a goal</Btn></div>}
+      <Sec title="Where it is"><Lnk icon="plus" onClick={() => open('newWallet', { saving: p.id })}>Add a place</Lnk></Sec>
+      <div className="rows">
+        {p.held.map((w) => <button type="button" key={w.id} className="r" onClick={() => open('wallet', { id: w.id })}><Flag c={w.currency} w={24} /><span className="g"><b>{w.name}</b></span><span className="a n"><Amt>{f.of(w.balance, w.currency)}</Amt>{w.currency !== f.main && <em><Amt>{f.money(w.base)}</Amt></em>}</span></button>)}
+        {(!p.held.length || Math.abs(p.aside) > 0.004) && <div className="r"><Ic k="wallet" /><span className="g"><b>Set aside</b><em>In your everyday wallets</em></span><span className={`a n ${p.aside < 0 ? 'neg' : ''}`}><Amt>{f.money(p.aside)}</Amt></span></div>}
+      </div>
+      <div className="cta">
+        <button type="button" onClick={() => open('money', { mode: 'move', toPot: p.id })}><span className="lr"><span className="l10">Quick add</span><span className="l10">Savings</span></span><span className="pl"><Icon name="plus@40" /></span></button>
+        <div>
+          <div className="lr"><span className="l10">Saved</span><span className="l10">{MONTHS[at(m.now).getMonth()]}</span></div>
+          <div className="nx"><span><b className="n"><Amt>{f.money(p.added)}</Amt></b>{p.plan > 0 && <em>of <Amt>{f.money(p.plan)}</Amt> planned each month</em>}</span></div>
         </div>
       </div>
     </>
@@ -206,5 +235,5 @@ function Insights({ p }) {
 }
 
 export default function PotPage({ p, tab, cat }) {
-  return <><Head p={p} />{tab === 'due' ? <Due p={p} /> : tab === 'spend' ? <Spend p={p} startCat={cat} /> : tab === 'insights' ? <Insights p={p} /> : <PotHome p={p} />}</>
+  return <><Head p={p} />{tab === 'due' ? <Due p={p} /> : tab === 'spend' ? <Spend p={p} startCat={cat} /> : tab === 'insights' ? <Insights p={p} /> : p.kind === 'save' ? <SaveHome p={p} /> : <PotHome p={p} />}</>
 }
