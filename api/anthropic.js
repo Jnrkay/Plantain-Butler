@@ -67,6 +67,9 @@ export default async function handler(req, res) {
     const user = await verifyUser(token)
     if (!user) return res.status(401).json({ error: 'Your session expired. Sign in again.' })
 
+    // They have to have said yes first. The app asks; this makes sure.
+    if (user.user_metadata?.claude !== true) return res.status(403).json({ error: 'Claude is off. Turn it on in Settings to use this. If you do not see it there, refresh the app.', code: 'claude_off' })
+
     const used = await countRequest(token)
     if (used > DAILY_LIMIT) {
       return res.status(429).json({ error: `You've used today's ${DAILY_LIMIT} Butler requests. It resets at midnight (UTC).` })

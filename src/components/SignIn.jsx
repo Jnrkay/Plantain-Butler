@@ -1,14 +1,18 @@
-// Sign-in: email + password (works everywhere, no email needed), or an emailed
-// sign-in link as a fallback. Accounts are invite-only.
+// Sign in or create an account: email + password (works everywhere, no email needed), Google if
+// it is on, or an emailed sign-in link. "Create an account" only shows while Supabase allows it.
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../lib/supabaseConfig'
 import { C, TX, sans, mono } from '../lib/theme'
+import { invited } from '../lib/invite'
 import { Tag, Field, TextInput, Button, reset } from './ui'
 
-const friendly = (e) => {
+const friendly = (e, open) => {
   const m = String(e?.message || e || '')
-  if (/signups not allowed|user not found|not allowed for otp/i.test(m)) return "That email hasn't been invited. Ask the household owner to invite you."
+  if (/already registered|already exists/i.test(m)) return 'That email already has an account. Sign in instead.'
+  if (/signups not allowed|signup.*disabled|user not found|not allowed for otp/i.test(m)) return open ? 'No account has that email yet. Create one below.' : 'New accounts are closed right now. Ask the person who invited you.'
+  if (/not authorized/i.test(m)) return 'We cannot email that address yet. Use a password or Google instead.'
+  if (/weak|at least \d+ characters|pwned|easy to guess/i.test(m)) return 'Pick a harder password, with at least 8 characters.'
   if (/invalid login credentials/i.test(m)) return 'Wrong email or password.'
   if (/email rate limit|over_email_send_rate_limit/i.test(m)) return 'Too many sign-in emails for now — Supabase only sends a few an hour. Sign in with your password, or try the link again in about an hour.'
   if (/security purposes|after \d+ seconds/i.test(m)) return 'Wait a minute before asking for another link.'
@@ -18,13 +22,13 @@ const friendly = (e) => {
   return m || 'Something went wrong. Try again.'
 }
 
-function Shell({ step, title, children }) {
+function Shell({ step, title, children, label = 'SIGN IN' }) {
   return (
     <div style={{ minHeight: '100dvh', background: C.cream, display: 'flex', justifyContent: 'center' }}>
       <div style={{ width: '100%', maxWidth: 480, display: 'flex', flexDirection: 'column', gap: 24, padding: 'calc(env(safe-area-inset-top, 0px) + 24px) 20px calc(env(safe-area-inset-bottom, 0px) + 24px)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Tag>PLANTAIN BUTLER</Tag>
-          <span style={TX.label}>SIGN IN · {step} / 02</span>
+          <span style={TX.label}>{label} · {step} / 02</span>
         </div>
         <div style={{ display: 'flex', gap: 4 }}>
           {[1, 2].map((i) => <div key={i} style={{ flex: 1, height: 3, background: i <= step ? C.ink : C.ink15 }} />)}
@@ -57,26 +61,42 @@ export default function SignIn() {
   const [googleOn, setGoogleOn] = useState(false)
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
+  const [open, setOpen] = useState(false)   // are new accounts allowed?
+  const [joining] = useState(() => !!invited())
+  const [mode, setMode] = useState('in'), making = open && mode === 'up'
+
+  const create = async () => {
+    if (!valid || busy) return
+    if (password.length < 8) return setError('Use at least 8 characters for your password.')
+    setBusy(true); setError('')
+    const { data, error: e } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin } })
+    setBusy(false)
+    if (e) return setError(friendly(e, open))
+    // Supabase does not say so outright when the email is taken; it returns an account with no way in
+    if (!data.session && data.user && !data.user.identities?.length) return setError('That email already has an account. Sign in instead.')
+    try { localStorage.setItem('pb-last-email', email.trim()) } catch { /* ignore */ }
+    if (!data.session) { setStep(2); setCode(''); setCooldown(60) }
+  }
 
   const signInWithPassword = async () => {
     if (!valid || !password || busy) return
     setBusy(true); setError('')
     const { error: e } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
     setBusy(false)
-    if (e) { setError(friendly(e)); return }
+    if (e) { setError(friendly(e, open)); return }
     try { localStorage.setItem('pb-last-email', email.trim()) } catch { /* ignore */ }
   }
 
   useEffect(() => {
     // Show the Google button only once Google is enabled in Supabase
     fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY } })
-      .then((r) => r.json()).then((st) => setGoogleOn(!!st?.external?.google)).catch(() => {})
-  }, [])
+      .then((r) => r.json()).then((st) => { setGoogleOn(!!st?.external?.google); if (st?.disable_signup === false) { setOpen(true); if (joining) setMode('up') } }).catch(() => {})
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const google = async () => {
     setError('')
     const { error: e } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })
-    if (e) setError(friendly(e))
+    if (e) setError(friendly(e, open))
   }
 
   useEffect(() => {
@@ -90,12 +110,12 @@ export default function SignIn() {
   const send = async () => {
     if (!valid || busy) return
     setBusy(true); setError('')
-    const { error: e } = await supabase.auth.signInWithOtp({
+    const { error: e } = making ? await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: window.location.origin } }) : await supabase.auth.signInWithOtp({
       email: email.trim(),
       options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
     })
     setBusy(false)
-    if (e) { setError(friendly(e)); return }
+    if (e) { setError(friendly(e, open)); return }
     try { localStorage.setItem('pb-last-email', email.trim()) } catch { /* ignore */ }
     setStep(2); setCode(''); setCooldown(60)
   }
@@ -130,7 +150,7 @@ export default function SignIn() {
       }
     } catch (err) { e = err }
     setBusy(false)
-    if (e) setError(friendly(e))
+    if (e) setError(friendly(e, open))
     // On success the auth listener in the store takes over.
   }
 
@@ -140,11 +160,11 @@ export default function SignIn() {
 
   if (step === 1) {
     return (
-      <Shell step={1} title="Sign in to your household">
+      <Shell step={1} title={making ? 'Create your account' : 'Sign in to your household'} label={making ? 'NEW ACCOUNT' : 'SIGN IN'}>
         <p style={sans(14, 400, { lineHeight: '20px', color: C.ink70 })}>
-          {googleOn
-            ? 'Plantain Butler is invite-only. Continue with the Google account you were invited with, or sign in with your email.'
-            : 'Plantain Butler is invite-only. Sign in with the email you were invited with.'}
+          {joining ? `You have been invited to a household. ${making ? 'Create an account' : 'Sign in'} and we will take you there.`
+            : making ? 'It is free. What you add is private to you and the people you share a household with.'
+              : open ? 'Welcome back.' : 'New accounts are closed right now. Sign in with the email you were invited with.'}
         </p>
         {googleOn && (
           <>
@@ -159,12 +179,12 @@ export default function SignIn() {
             </div>
           </>
         )}
-        <form onSubmit={(e) => { e.preventDefault(); password ? signInWithPassword() : send() }} style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: 1 }}>
+        <form onSubmit={(e) => { e.preventDefault(); making ? create() : password ? signInWithPassword() : send() }} style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: 1 }}>
           <Field label="EMAIL">
             <TextInput type="email" inputMode="email" autoComplete="username" value={email} onChange={setEmail} placeholder="you@example.com" autoFocus={!email} />
           </Field>
           <Field label="PASSWORD">
-            <TextInput type={showPw ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={setPassword} placeholder="Your password" autoFocus={!!email}>
+            <TextInput type={showPw ? 'text' : 'password'} autoComplete={making ? 'new-password' : 'current-password'} value={password} onChange={setPassword} placeholder={making ? 'At least 8 characters' : 'Your password'} autoFocus={!!email}>
               {password && (
                 <button type="button" onClick={() => setShowPw(!showPw)} style={{ ...reset, ...sans(12, 500, { color: C.ink80 }), padding: '4px 0 4px 8px' }}>
                   {showPw ? 'Hide' : 'Show'}
@@ -174,10 +194,10 @@ export default function SignIn() {
           </Field>
           {error && <div style={{ background: C.ember, padding: 12 }}><span style={sans(13, 500, { color: C.white })}>{error}</span></div>}
           <div style={{ flex: 1 }} />
-          <Button type="submit" icon={password ? 'check@16' : undefined} disabled={!valid || busy}>
-            {busy ? (password ? 'Signing in…' : 'Sending…') : password ? 'Sign in' : 'Email me a sign-in link'}
+          <Button type="submit" icon={making || password ? 'check@16' : undefined} disabled={!valid || busy || (making && !password)}>
+            {making ? (busy ? 'Creating…' : 'Create account') : busy ? (password ? 'Signing in…' : 'Sending…') : password ? 'Sign in' : 'Email me a sign-in link'}
           </Button>
-          {password ? (
+          {making ? null : password ? (
             <button type="button" disabled={!valid || busy || cooldown > 0} onClick={send}
               style={{ ...reset, alignSelf: 'center', ...sans(13, 500, { color: C.ink80 }) }}>
               Forgot it? Email me a sign-in link instead
@@ -185,24 +205,29 @@ export default function SignIn() {
           ) : (
             <span style={{ ...sans(12, 400, { color: C.ink70 }), textAlign: 'center' }}>No password? Leave it blank and we’ll email you a link.</span>
           )}
-          <button type="button" disabled={!valid} onClick={() => { setError(''); setCode(''); setStep(2) }}
+          {open && (
+            <button type="button" onClick={() => { setMode(making ? 'in' : 'up'); setError('') }} style={{ ...reset, alignSelf: 'center', padding: '8px 12px', ...sans(14, 500, { color: C.ink }) }}>
+              {making ? 'I already have an account' : 'New here? Create an account'}
+            </button>
+          )}
+          {!making && <button type="button" disabled={!valid} onClick={() => { setError(''); setCode(''); setStep(2) }}
             style={{ ...reset, alignSelf: 'center', ...sans(13, 500, { color: valid ? C.ink80 : C.ink45 }) }}>
             I already have a sign-in link or code
-          </button>
+          </button>}
         </form>
       </Shell>
     )
   }
 
   return (
-    <Shell step={2} title="Check your email">
+    <Shell step={2} title="Check your email" label={making ? 'NEW ACCOUNT' : 'SIGN IN'}>
       <p style={sans(14, 400, { lineHeight: '20px', color: C.ink70 })}>
-        We emailed a sign-in link to <span style={{ color: C.ink, fontWeight: 500 }}>{email.trim()}</span>.
+        We emailed a {making ? 'link to confirm your account' : 'sign-in link'} to <span style={{ color: C.ink, fontWeight: 500 }}>{email.trim()}</span>.
       </p>
       <div style={{ background: C.row, padding: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
         <span style={TX.label}>ON THIS PHONE</span>
         <p style={sans(13, 400, { lineHeight: '19px', color: C.ink })}>
-          In the email, <strong style={{ fontWeight: 500 }}>press and hold “Sign in”</strong>, choose <strong style={{ fontWeight: 500 }}>Copy Link</strong>, then paste it below. Tapping the link works too if you use the app in your browser.
+          In the email, <strong style={{ fontWeight: 500 }}>press and hold the link</strong>, choose <strong style={{ fontWeight: 500 }}>Copy Link</strong>, then paste it below. Tapping the link works too if you use the app in your browser.
         </p>
       </div>
       <form onSubmit={(e) => { e.preventDefault(); verify() }} style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: 1 }}>

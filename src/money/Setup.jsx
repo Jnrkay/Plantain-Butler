@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BASE, KIND, PRESETS, curName, formatter, many, newPot, newWallet, plain, r2, symbolOf } from '../lib/money'
 import { supabase } from '../lib/supabase'
+import { forgetInvite, invited } from '../lib/invite'
 import { useMoney } from './ctx'
 import { Ic, Tic } from './icons'
 import { CURRENCIES } from '../lib/currencies'
@@ -42,7 +43,7 @@ async function sweep(middle) {
 
 export default function Setup({ leave, onDone, signOut, knownName, facts }) {
   const { store, account, f: baseF, say, householdId, m } = useMoney()
-  const [step, setStep] = useState(leave ? 2 : 0), [kind, setKind] = useState(account), [ghost, setGhost] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(''), [name, setName] = useState('')
+  const [step, setStep] = useState(leave ? 2 : invited() ? 1 : 0), [kind, setKind] = useState(account), [ghost, setGhost] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(''), [name, setName] = useState('')
   const [main, setMain] = useState(store.settings?.main || BASE)
   const [wallets, setWallets] = useState([]), [pots, setPots] = useState([]), [split, setSplit] = useState({}), [touched, setTouched] = useState(false), [sel, setSel] = useState('')
   const root = useRef(null), canvas = useRef(null), art = useRef(null)
@@ -252,7 +253,7 @@ function WalletRow({ x, color, open, have, onOpen, onChange, onRemove }) {
 
 // Joining someone else's household: the code is typed right under the choice it belongs to
 function Join({ name, store }) {
-  const [on, setOn] = useState(false), [code, setCode] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
+  const [sent] = useState(invited), [on, setOn] = useState(!!sent), [code, setCode] = useState(sent), [msg, setMsg] = useState(sent ? 'Your invite code is in. Tap Join.' : ''), [busy, setBusy] = useState(false)
   const ready = code.length === 6
   const join = async (e) => {
     e.preventDefault()
@@ -263,6 +264,7 @@ function Join({ name, store }) {
       if (name.trim()) await supabase.auth.updateUser({ data: { name: name.trim() } })
       const { data, error } = await supabase.rpc('join_household', { p_code: code })
       if (error) throw error
+      if (data?.status !== 'limit') forgetInvite()
       if (data?.status === 'ok' || data?.status === 'already') return store.switchHousehold()
       setMsg(data?.status === 'limit' ? 'Too many tries today. Try again tomorrow.' : 'That code did not work. Codes work once and last 7 days.')
     } catch (x) { setMsg(x.message || 'Could not join. Try again.') }
@@ -271,7 +273,7 @@ function Join({ name, store }) {
   if (!on) return <button type="button" className="hc" onClick={() => setOn(true)}>Joining someone? <b>Use a code</b></button>
   return (
     <form className="jn" onSubmit={join}>
-      <span><input value={code} onChange={(e) => { setCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6)); setMsg('') }} placeholder="6 letter code" aria-label="Household code" autoFocus autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="go" />
+      <span><input value={code} onChange={(e) => { setCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6)); setMsg('') }} placeholder="6 letter code" aria-label="Household code" autoFocus={!sent} autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="go" />
         <button type="submit" className="btn y" aria-disabled={!ready || busy}><Tx>{busy ? 'One moment' : 'Join'}</Tx></button></span>
       {msg && <p role="alert">{msg}</p>}
     </form>

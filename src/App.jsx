@@ -5,6 +5,8 @@ import { C, sans } from './lib/theme'
 import { hideAmounts, initials as toInitials, lineTotal, monthlyBudget, sum, isLow, withQty } from './lib/derive'
 import { buildModel, annotate, typeOf, typeKey, ruleType, guessBrand, findItem, learnFromCount } from './lib/learn'
 import { classifyNames } from './lib/ai'
+import { ASK, claudeNow, claudeOf } from './lib/consent'
+import { invited } from './lib/invite'
 import { useButlerData, CHAT_KEY } from './lib/butlerData'
 import { BASE, many, r2 } from './lib/money'
 import { MoneyCtx } from './money/ctx'
@@ -72,6 +74,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const wentTo = useRef(null) // the account someone came from, so leaving a new account's setup goes back
   const [displayCheck, setDisplayCheck] = useState(false)
+  const askedClaude = useRef(false)
   const [arrived, setArrived] = useState(false) // home settles in once, right after setup
   const store = useHouseholdStore()
   const { profile, transactions, wallets, budgets, shoppingList, learning, saveProfile, saveTx, saveBudgets, saveSL, saveLearning } = store
@@ -93,10 +96,11 @@ export default function App() {
     saveProfile({ ...profile, progress: { ...(profile?.progress || {}), [key]: true } })
   }, [profile, saveProfile])
 
+  const claude = claudeOf(store.session)
   // Sort new item names into brand + product type in the background (one Butler call per batch)
   const classifying = useRef(0)
   useEffect(() => {
-    if (store.phase !== 'ready' || !profile?.onboarded || Date.now() - classifying.current < 120000) return
+    if (claude !== true || store.phase !== 'ready' || !profile?.onboarded || Date.now() - classifying.current < 120000) return
     let done = new Set()
     try { done = new Set(JSON.parse(localStorage.getItem('pb-classified') || '[]')) } catch { /* ignore */ }
     const pending = [...new Set([
@@ -123,7 +127,7 @@ export default function App() {
       } catch { /* try again later */ }
     }, 3000)
     return () => clearTimeout(timer)
-  }, [store.phase, profile?.onboarded, store.inventory, transactions]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [claude, store.phase, profile?.onboarded, store.inventory, transactions]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // `walletId`: what it was paid from. `stock: false` logs the spending without adding to stock.
   const addTransaction = (items, shop, date, { walletId, stock = true, createdAt, id } = {}) => {
@@ -244,6 +248,20 @@ export default function App() {
   }, [transactions, inventory])
 
   const money = useMoneyApp({ store, addPurchase: (...a) => addTransaction(...a), removePurchase, name: myName })
+
+  // Asked once, when nothing else is open: join the household from an invite link, then whether Claude may help
+  const settled = store.phase === 'ready' && !!store.settings?.setupAt && !sheet && !money.sheet && !menuOpen
+  useEffect(() => {
+    if (!settled) return
+    const code = invited()
+    if (code && store.account !== 'household') { money.switchTo('household'); return }
+    if (code) { setSheet({ type: 'household', code }); return }
+    if (claude !== undefined || askedClaude.current) return
+    let gone = false
+    const t = setTimeout(async () => { if ((await claudeNow()) !== undefined || gone) return; askedClaude.current = true; money.open('claude') }, 1600)
+    return () => { gone = true; clearTimeout(t) }
+  }, [settled, claude, store.account]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const ask = () => money.open('claude'); window.addEventListener(ASK, ask); return () => window.removeEventListener(ASK, ask) }, [money.open])
 
   if (store.phase === 'loading' || store.phase === 'syncing') return <Splash text={store.phase === 'syncing' ? 'Loading your household…' : ''} />
   if (store.phase === 'signedOut') return <SignIn />

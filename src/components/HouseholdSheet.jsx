@@ -2,19 +2,21 @@
 import { useEffect, useState } from 'react'
 import { C, TX, sans, mono } from '../lib/theme'
 import { supabase } from '../lib/supabase'
+import { forgetInvite, inviteLink } from '../lib/invite'
 import { Sheet, SheetHeader, Icon, Button, Field, TextInput, reset } from './ui'
 
 const WAIT = 'Some changes haven’t uploaded yet. Check your connection, then try again.'
 const errText = (e) => e?.message || 'Something went wrong. Try again.'
 
-export default function HouseholdSheet({ onClose, account, profile, markProgress }) {
+export default function HouseholdSheet({ onClose: shut, account, profile, markProgress, code: sent = '' }) {
+  const onClose = () => { if (sent) forgetInvite(); shut() }
   const [members, setMembers] = useState(null)
   const [invite, setInvite] = useState(null)
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(sent)
   const [name, setName] = useState(account?.name || '')
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
-  const [confirm, setConfirm] = useState(null) // 'join' | 'leave' | {remove}
+  const [confirm, setConfirm] = useState(sent ? 'join' : null) // 'join' | 'leave' | {remove}
 
   const load = async () => {
     const { data, error } = await supabase.rpc('list_members')
@@ -39,7 +41,7 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
     setInvite(data)
     markProgress?.('invited')
   }
-  const inviteText = invite && `Join ${homeName || 'my household'} on Plantain Butler so we share pots, bills, stock and the shopping list.\n\n1. Open https://plantain-butler.vercel.app and sign in\n2. Tap Use a code during setup. If you are already set up, open Settings and tap Invite.\n3. Enter ${invite.code}\n\n(The code works once and expires in 7 days.)`
+  const inviteText = invite && `Join ${homeName || 'my household'} on Plantain Butler so we share pots, bills, stock and the shopping list.\n\n1. Open ${inviteLink(window.location.origin, invite.code)}\n2. Create an account, or sign in if you have one\n3. Tap Join\n\nAlready have the app on your Home Screen? Open Settings there, tap Invite and enter ${invite.code}.\n\nThe code works once and lasts 7 days.`
   const share = async () => {
     try {
       if (navigator.share) await navigator.share({ title: 'Plantain Butler invite', text: inviteText })
@@ -54,6 +56,7 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
     const { data, error } = await supabase.rpc('join_household', { p_code: code })
     setBusy(''); setConfirm(null)
     if (error) return setMsg(errText(error))
+    if (data?.status !== 'limit') forgetInvite()
     if (data?.status === 'ok') { onClose(); account.switchHousehold(); return }
     setMsg({
       invalid: 'That code didn’t work. Check it, or ask for a new one — codes work once and expire after 7 days.',
@@ -80,7 +83,7 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
 
   if (confirm) {
     const c = confirm === 'join'
-      ? { title: 'Switch households?', body: 'You’ll see and edit their wallets, pots, bills, stock and list. Everything you’ve entered so far stays saved in your own household — leave any time to go back to it.', label: 'Join household', go: join, danger: false }
+      ? { title: 'Switch households?', body: 'You’ll see and edit their wallets, pots, bills, stock and list. Everything you’ve entered so far stays saved in your own household. Leave any time to go back to it.', label: 'Join household', go: join, danger: false }
       : confirm === 'leave'
         ? { title: 'Leave this household?', body: 'You’ll stop seeing its stock, spending and list, and go back to your own household. You can rejoin with a new code.', label: 'Leave', go: leave, danger: true }
         : { title: `Remove ${confirm.name || confirm.email}?`, body: 'They’ll lose access to this household straight away. Nothing they added is deleted.', label: 'Remove', go: () => remove(confirm), danger: true }
@@ -125,7 +128,7 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
           <div style={{ background: C.teal, padding: 16, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
             <span style={{ ...TX.label, color: C.blush80 }}>INVITE CODE</span>
             <span style={mono(36, 500, { letterSpacing: 6, color: C.amber })}>{invite.code}</span>
-            <span style={sans(12, 400, { color: C.blush80, lineHeight: '17px' })}>Works once, for 7 days. They sign in and tap Use a code during setup. If they are already set up, they find it in Settings, under Invite. They need an account first, which you add in Supabase.</span>
+            <span style={sans(12, 400, { color: C.blush80, lineHeight: '17px' })}>For one person, for 7 days. Share it and they get a link that takes them to your household after they sign in.</span>
             <button onClick={share} style={{ ...reset, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: C.amber }}>
               <Icon name="up@18" /><span style={sans(13, 500, { color: C.ink })}>Share invite</span>
             </button>

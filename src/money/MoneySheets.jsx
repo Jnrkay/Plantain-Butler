@@ -1,13 +1,15 @@
 // Everything that slides up: money in, out and moves, payments, bills, wallets, pots and currency
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CURRENCIES } from '../lib/currencies'
 import { BASE, HIDDEN, curName, dayLabel, guess, localDay, many, newEntry, newPot, newWallet, plain, plusDays, potCats, potIcon, r2, readLine, recall, today, at } from '../lib/money'
 import { ruleType } from '../lib/learn'
 import { balanceCheck } from '../lib/review'
+import { supabase } from '../lib/supabase'
+import { exportBackup } from '../components/OverflowMenu'
 import { Sheet, useSheetClose } from '../components/ui'
 import { useMoney } from './ctx'
 import { Ic } from './icons'
-import { Amt, Btn, Check, Chip, CurPill, DateBox, F, Flag, NumInput, Opts, Roll, Seg, Select, Suggest, example, numberOf, withCommas } from './parts'
+import { Amt, Btn, Check, Chip, CurPill, DateBox, F, Flag, NumInput, Opts, Roll, Seg, Select, Suggest, Tx, example, numberOf, withCommas } from './parts'
 import { TxRow } from './rows'
 import { DOLLAR_WALLET, SAVING_KINDS, SAVING_WALLET, WALLET_KINDS, billIdeas, catIdeas, incomeIdeas, potIdeas, spendIdeas, uniqueName, walletIdeas } from './ideas'
 
@@ -392,14 +394,14 @@ function ReviewSheet({ id, onClose }) {
 }
 
 function PasteSheet({ onClose }) {
-  const { inbox, say, go } = useMoney(), [text, setText] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState('')
+  const { inbox, say, go, claude } = useMoney(), [text, setText] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState('')
   const save = async () => {
     if (!text.trim()) return setMsg('Paste a text first.')
     setBusy(true); setMsg('')
     try {
       const n = await inbox.paste(text)
       if (n.added) { onClose(); go({ tab: 'review' }); return say(`${many(n.added, 'payment')} to review${n.seen ? `, ${n.seen} already here` : ''}`) }
-      setMsg(n.seen ? 'Already here.' : n.balance ? 'That one only says your balance. I noted it.' : n.unknown ? 'I could not read that one. Is it a payment text?' : 'There is no payment in that text.')
+      setMsg(n.seen ? 'Already here.' : n.balance ? 'That one only says your balance. I noted it.' : n.unknown ? (claude === true ? 'I could not read that one. Is it a payment text?' : 'The app does not know that wording. Turn on Claude in Settings and it can read it.') : 'There is no payment in that text.')
     } catch (e) { setMsg(navigator.onLine === false ? 'Connect to the internet first.' : e.message) }
     setBusy(false)
   }
@@ -412,7 +414,55 @@ function PasteSheet({ onClose }) {
   )
 }
 
-const SHEETS = { money: MoneySheet, tx: TxSheet, bill: BillSheet, billForm: BillForm, wallet: WalletSheet, walletForm: WalletForm, newWallet: WalletForm, newPot: NewPotSheet, tune: TuneSheet, reviewItem: ReviewSheet, paste: PasteSheet }
+/* ---------- Claude, and leaving ---------- */
+function ClaudeSheet({ onClose }) {
+  const { claude, answerClaude, say } = useMoney(), [busy, setBusy] = useState(false), on = claude === true
+  const answer = async (v) => {
+    if (v === claude) return onClose()
+    setBusy(true)
+    try { await answerClaude(v); onClose(); say(v ? 'Claude is on' : 'Claude is off') } catch { say('Connect to the internet first'); setBusy(false) }
+  }
+  return (
+    <Panel title={on ? 'Claude is on' : 'Let Claude help?'} onClose={onClose}>
+      <p style={{ marginTop: 0 }}>Claude is an AI made by Anthropic, a separate company. It answers in Butler, reads receipts, and reads payment messages the app does not know.</p>
+      <div className="rows" style={{ marginTop: 16 }}>
+        <div className="r"><Ic k="chat" /><span className="g"><b>What is sent to it</b><em>What you ask, and photos or files you add. Your name, balances, payments, bills, stock and list, so it can answer. Names of things you buy. Payment messages the app cannot read.</em></span></div>
+        <div className="r"><Ic k="lock" /><span className="g"><b>What is never sent</b><em>Your password, your sign in email and your private link.</em></span></div>
+        <div className="r"><Ic k="ok" /><span className="g"><b>{on ? 'If you turn it off' : 'If you say no'}</b><em>Everything else still works. You can change this in Settings at any time.</em></span></div>
+      </div>
+      <div className="bs">{on ? <><Btn kind="o" onClick={onClose}>Keep it on</Btn><Btn onClick={() => answer(false)} disabled={busy}>Turn off</Btn></> : <><Btn kind="o" onClick={() => answer(false)} disabled={busy}>No thanks</Btn><Btn onClick={() => answer(true)} disabled={busy}>{busy ? 'One moment' : 'Allow'}</Btn></>}</div>
+    </Panel>
+  )
+}
+
+function DeleteAccountSheet({ onClose }) {
+  const { email, account, deleteAccount } = useMoney(), [others, setOthers] = useState(null), [word, setWord] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState('')
+  const ready = word.trim().toLowerCase() === 'delete'
+  useEffect(() => { supabase.rpc('list_members').then(({ data }) => setOthers((data || []).filter((x) => !x.is_me)), () => {}) }, [])
+  const go = async (e) => {
+    e.preventDefault()
+    if (!ready) return setMsg('Type the word delete first.')
+    setBusy(true); setMsg('')
+    try { await deleteAccount() } catch { setBusy(false); setMsg(navigator.onLine === false ? 'Connect to the internet first.' : 'That did not work, and nothing was deleted. Try again.') }
+  }
+  return (
+    <Panel title="Delete your account" onClose={onClose}>
+      <p style={{ marginTop: 0 }}>This deletes the account for {email}. It cannot be undone.</p>
+      <div className="rows" style={{ marginTop: 16 }}>
+        <div className="r"><Ic k="x" /><span className="g"><b>What goes</b><em>Your Personal account, your chats, what Butler remembers from you, your Review and your smart logging link. A household with only you in it goes too.</em></span></div>
+        <div className="r"><Ic k="home" /><span className="g"><b>What stays</b><em>{others?.length ? `${others.map((x) => x.name || x.email).slice(0, 2).join(' and ')}${others.length > 2 ? ` and ${others.length - 2} more` : ''} will keep the household and everything logged in it.` : 'A household you share stays with the other people in it, with everything logged there.'}</em></span></div>
+        <button type="button" className="r" onClick={() => exportBackup(null, account)}><Ic k="in" /><span className="g"><b>Save a backup first</b><em>A file with everything in this account</em></span><Ic k="next" s={18} /></button>
+      </div>
+      <form onSubmit={go}>
+        <F label="Type delete to confirm"><input value={word} onChange={(e) => { setWord(e.target.value); setMsg('') }} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="delete" enterKeyHint="done" /></F>
+        {msg && <p className="neg" role="alert">{msg}</p>}
+        <div className="bs"><Btn kind="o" onClick={onClose} disabled={busy}>Cancel</Btn><button type="submit" className="btn end" disabled={busy} aria-disabled={!ready || busy}><Tx>{busy ? 'Deleting' : 'Delete account'}</Tx></button></div>
+      </form>
+    </Panel>
+  )
+}
+
+const SHEETS = { claude: ClaudeSheet, deleteAccount: DeleteAccountSheet, money: MoneySheet, tx: TxSheet, bill: BillSheet, billForm: BillForm, wallet: WalletSheet, walletForm: WalletForm, newWallet: WalletForm, newPot: NewPotSheet, tune: TuneSheet, reviewItem: ReviewSheet, paste: PasteSheet }
 export default function MoneySheets({ sheet, onClose }) {
   const S = SHEETS[sheet?.type]
   return S ? <S key={`${sheet.type}${sheet.id || ''}${sheet.n || 0}`} {...sheet} onClose={onClose} /> : null
