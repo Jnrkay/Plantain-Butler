@@ -39,7 +39,7 @@ function HomeName() {
 }
 
 export function Settings() {
-  const { m, account, homeName, switchTo, people, go, openSheet, settings, saveSettings, sync, email, busy, store, inbox } = useMoney()
+  const { claude, open, m, account, homeName, switchTo, people, go, openSheet, settings, saveSettings, sync, email, busy, store, inbox } = useMoney()
   const personal = account === 'personal', acc = (k) => {
     const on = k === account, me = k === 'personal'
     return <Row key={k} aria-pressed={on} disabled={!!busy} onClick={() => switchTo(k)} title={me ? 'Personal' : on ? homeName : 'Household'} sub={busy === k ? 'Opening' : me ? 'Only you can see it' : on && people.length ? many(people.length, 'person', 'people') : 'Shared'}
@@ -54,12 +54,14 @@ export function Settings() {
       <Sec title="Money" /><div className="rows"><Row icon={<Ic k="wallet" />} title="Wallets" end={<span className="a"><em>{m.wallets.length}</em></span>} next onClick={() => go({ page: 'wallets' })} />
         <Row icon={<Ic k="inbox" />} title={inbox.link?.last_at ? 'Smart logging' : 'Set up smart logging'} sub={inbox.link ? (inbox.link.last_at ? `Last one ${ago(inbox.link.last_at)}` : 'Waiting for the first payment') : 'Log payments from texts and apps'} next onClick={() => go({ page: 'texts' })} /></div>
       <Sec title="Bill reminders" /><Seg small label="Bill reminders" value={String(settings.remindDays)} onChange={(v) => saveSettings({ remindDays: +v })} options={[['1', '1 day before'], ['3', '3 days'], ['7', '7 days']]} />
+      <Sec title="Privacy" /><div className="rows"><Row icon={<Ic k="chat" />} title="Claude" sub={claude === true ? 'On. Answers in Butler and reads receipts' : 'Off. Nothing is sent to it'} next onClick={() => open('claude')} /></div>
       <Sec title="You" />
       <div className="rows">
         <Row icon={<Ic k="ok" />} title={syncText(sync)} sub={email} onClick={() => store.refresh()} />
         <Row icon={<Ic k="in" />} title="Save a backup" sub="A file with everything in this account" onClick={() => exportBackup(null, account)} />
         <Row icon={<Ic k="lock" />} title="Change password" next onClick={() => openSheet('password')} />
         <Row icon={<Ic k="x" />} title="Sign out" onClick={() => openSheet('signOut')} />
+        <Row icon={<Ic k="bin" />} title="Delete account" next onClick={() => open('deleteAccount')} />
       </div>
     </>
   )

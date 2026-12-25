@@ -33,6 +33,7 @@ const PATHS = {
   ok: 'M5 12l5 5 9-10',
   cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   paste: 'M6 5h12v16H6zM9 3h6v4H9zM9 12h6M9 16h4',
+  bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   lock: 'M6 11h12v9H6zM9 11V7a3 3 0 0 1 6 0v4',
   doc: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
   send: 'M4 12 20 4l-6 16-3-7z',

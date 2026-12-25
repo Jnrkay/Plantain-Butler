@@ -55,17 +55,17 @@ export default async function handler(req, res) {
       if (l.seen) return res.status(200).json({ result: 'seen' })
       let x = texts ? readText(raw, { own: l.name }) : isChat(alert.app) ? { type: 'ignore' } : readAlert(alert)
       if (!x && l.ask && hasMoney(raw)) { await rpc('open_text_link', { p_token: link, p_hash: hash, p_ask: true }); x = texts ? await askClaude(raw, { live: true }) : await askClaude(alertWords(alert).text, { live: true, alert }) }
-      if (!x || x.type === 'ignore') return res.status(200).json({ result: x ? 'ignored' : 'not understood' })
+      if (!x || x.type === 'ignore') return res.status(200).json({ result: x ? 'ignored' : l.claude === false ? 'Not understood. Claude is off in Plantain Butler, so it was not read any further.' : 'not understood' })
       return res.status(200).json({ result: await rpc('add_text', { p_token: link, p_hash: hash, p: x }) })
     }
     if (!bearer) return res.status(401).json({ error: 'Sign in first.' })
     const u = await fetch(`${URL_}/auth/v1/user`, { headers: { apikey: KEY, Authorization: `Bearer ${bearer}` } })
     if (!u.ok) return res.status(401).json({ error: 'Your session expired. Sign in again.' })
-    const own = (await u.json()).user_metadata?.name || '', count = { added: 0, seen: 0, balance: 0, ignored: 0, unknown: 0 }
+    const me = (await u.json()).user_metadata || {}, own = me.name || '', count = { added: 0, seen: 0, balance: 0, ignored: 0, unknown: 0 }
     let asks = 0
     for (const t of splitTexts(raw)) {
       let x = readText(t, { own })
-      if (!x && asks++ < 8 && (await rpc('bump_ai_usage', {}, bearer)) <= (Number(process.env.BUTLER_DAILY_LIMIT) || 100)) x = await askClaude(t, { tz: Math.max(-840, Math.min(840, Number(req.body?.tz) || 0)) }).catch(() => null)
+      if (!x && me.claude === true && asks++ < 8 && (await rpc('bump_ai_usage', {}, bearer)) <= (Number(process.env.BUTLER_DAILY_LIMIT) || 100)) x = await askClaude(t, { tz: Math.max(-840, Math.min(840, Number(req.body?.tz) || 0)) }).catch(() => null)
       if (!x) count.unknown++
       else if (x.type === 'ignore') count.ignored++
       else count[await rpc('add_my_text', { p_hash: hashOf(t), p: x }, bearer)]++

@@ -1,9 +1,14 @@
 // All AI calls go through /api/anthropic, which only answers signed-in users.
 import { accessToken } from './supabase'
+import { ASK, claudeNow } from './consent'
 
 export async function callButler(body) {
+  if (!(await accessToken())) throw new Error('Please sign in again to use Butler.')
+  if ((await claudeNow()) !== true) {
+    window.dispatchEvent(new Event(ASK))
+    throw new Error('Claude is off. Turn it on, then try again.')
+  }
   const token = await accessToken()
-  if (!token) throw new Error('Please sign in again to use Butler.')
   const post = () => fetch('/api/anthropic', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -18,6 +23,7 @@ export async function callButler(body) {
     try { res = await post() } catch { throw new Error("Couldn't reach Butler — check your connection and try again.") }
   }
   const data = await res.json().catch(() => ({}))
+  if (data.code === 'claude_off') window.dispatchEvent(new Event(ASK))
   if (res.status === 429) throw new Error(data.error || "You've reached today's Butler limit. It resets at midnight.")
   if (res.status === 401) throw new Error('Your session expired. Sign out and back in to keep using Butler.')
   if (res.status === 413) throw new Error('That was too big to send. Try a smaller photo.')

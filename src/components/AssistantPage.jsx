@@ -294,6 +294,7 @@ export default function AssistantPage(props) {
     const trimmedText = String(text || '').trim()
     const atts = extra.files || []
     if ((!trimmedText && !atts.length) || loading) return
+    if (props.money.claude !== true) { if (trimmedText) setInput(trimmedText); props.money.open('claude'); return }
     markProgress?.('askedButler')
     push({ kind: 'user', text: trimmedText, ...(extra.voice ? { voice: extra.voice } : {}), ...(atts.length ? { files: atts.map(({ kind, name, thumb, duration }) => ({ kind, name, thumb, duration })) } : {}) })
     setInput('')

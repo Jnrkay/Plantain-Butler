@@ -21,6 +21,9 @@ export function useInbox({ store, m, rates, act, say, asPurchase, addPurchase, l
     // A choice made here that hasn't uploaded yet wins over what the account still says
     keep((old) => ({ apart: (old.apart || []).filter((id) => a.data.some((x) => x.id === id)), items: a.data.map(num).map((x) => (store.waitingFor(`inbox:${x.id}`) ? old.items.find((y) => y.id === x.id) || x : x)), sources: b.data.map((s) => ({ ...s, balance: s.balance == null ? null : Number(s.balance) })), rules: c.data, link: d.data }))
   }, [keep, store.waitingFor]) // eslint-disable-line react-hooks/exhaustive-deps
+  // One person's Review never waits on the phone for the next one to sign in
+  const was = useRef(me)
+  useEffect(() => { if (was.current && was.current !== me) { setData(EMPTY); try { localStorage.removeItem(KEY) } catch { /* ignore */ } } was.current = me }, [me])
   useEffect(() => { if (ready && me) load().catch(() => {}) }, [ready, me, store.sync.lastSynced, load])
 
   const moves = useMemo(() => new Set(store.entries.filter((e) => e.kind === 'swap').map((e) => e.id)), [store.entries])

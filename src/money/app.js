@@ -1,4 +1,5 @@
 // Joins the store to the money screens: balances, what each tap does, and small per-phone choices
+import { answerClaude, claudeOf } from '../lib/consent'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BASE, buildMoney, formatter, newEntry, newPot, nextDue, dayLabel, potCats, r2, recall, today } from '../lib/money'
 import { useRates } from '../lib/rates'
@@ -150,7 +151,7 @@ export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
   }
 
   return {
-    store, m, f, now, rates, people, settings, account: store.account, householdId: store.householdId, me: store.session?.user?.id, email: store.session?.user?.email, sync: store.sync, initials: initials(name) || 'PB',
+    store, m, f, now, rates, people, settings, account: store.account, householdId: store.householdId, me: store.session?.user?.id, email: store.session?.user?.email, claude: claudeOf(store.session), answerClaude, deleteAccount: store.deleteAccount, sync: store.sync, initials: initials(name) || 'PB',
     hide: ui.hide, setHide: (hide) => choose({ hide }), view: ui.view, setView: (view) => choose({ view }), range: ui.range, setRange: (range) => choose({ range }), spent, setSpent, jump, setJump, busy,
     at, tab: at.tab, go, back: () => { setAt((a) => ({ ...a, page: null, pot: null })); window.scrollTo(0, 0) }, openPot: (pot, potTab) => { setSheet(null); setAt((a) => ({ ...a, tab: 'home', page: null, pot, potTab: potTab || 'home', cat: '' })); window.scrollTo(0, 0) },
     sheet, open: (type, props = {}) => { setToast(null); setSheet({ type, n: Date.now(), ...props }) }, close: () => setSheet(null),

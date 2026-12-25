@@ -530,6 +530,11 @@ export function useHouseholdStore() {
     await flush()
     await pushOther()
     await supabase.auth.signOut().catch(() => {})
+    forgetPhone()
+  }, [flush]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Everything this phone holds for the person who was signed in
+  const forgetPhone = () => {
     clearLocalData({ everything: true })
     try { localStorage.removeItem('pb-inbox') } catch { /* ignore */ }
     setAcc('household')
@@ -538,7 +543,19 @@ export function useHouseholdStore() {
     snap.current = {}
     setData(EMPTY)
     setSync({ state: 'idle', pending: 0, lastSynced: null })
-  }, [flush])
+  }
+
+  const deleteAccount = useCallback(async () => {
+    const { data: d, error: e } = await supabase.rpc('delete_account')
+    if (e || d?.status !== 'ok') throw e || new Error('not deleted')
+    clearTimeout(flushTimer.current)
+    queue.current = {}
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+    forgetPhone()
+    const sweep = () => { try { Object.keys(localStorage).filter((k) => /^(pb-|me:)/.test(k) && k !== 'pb-auth').forEach((k) => localStorage.removeItem(k)) } catch { /* ignore */ } }
+    sweep()
+    setTimeout(sweep, 600) // anything that was still being written
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // After joining or leaving a household: save pending edits, forget this phone's copy
   // of the old household, and load the new active one from the account.
@@ -593,7 +610,7 @@ export function useHouseholdStore() {
   const retry = useCallback(() => { setError(''); booted.current = null; setSession((s) => (s ? { ...s } : s)) }, [])
 
   return {
-    session, phase, error, sync, pendingLocal, retry, signOut, resolveLocal, refresh, switchHousehold, canSwitch, openAccount, account: acc,
+    session, phase, error, sync, pendingLocal, retry, signOut, deleteAccount, resolveLocal, refresh, switchHousehold, canSwitch, openAccount, account: acc,
     current: () => dataRef.current,
     householdId: hidRef.current,
     settings: data.settings,

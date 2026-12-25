@@ -3,6 +3,9 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import './index.css'
+import { takeInvite } from './lib/invite'
+
+takeInvite()
 
 // iOS Safari only applies :active (our press feedback) when a touch listener exists
 document.addEventListener('touchstart', () => {}, { passive: true })
