@@ -119,3 +119,14 @@ export function fromAnswer(text, a) {
   if (!(amount > 0) || !seen.includes(amount) || !['in', 'out'].includes(a.kind)) return null
   return make(text, { ...base, kind: a.kind, amount: a.kind === 'out' ? amount + (seen.includes(fee) ? fee : 0) : amount, fee, currency: /^[A-Z]{3}$/.test(a.currency || '') ? a.currency : 'GHS', balance, party: String(a.party || '').slice(0, 80), ref: String(a.ref || '').slice(0, 80), at })
 }
+
+// Finds the message in whatever a Shortcut sends: any spelling of the field, a list, or the whole body
+export function textIn(body) {
+  if (typeof body === 'string') return body.slice(0, 20000)
+  if (!body || typeof body !== 'object') return ''
+  const flat = (v) => (typeof v === 'string' ? v : v && typeof v === 'object' ? Object.values(v).map(flat).filter(Boolean).join('\n') : '')
+  const all = Object.entries(body).map(([k, v]) => [k.trim(), flat(v).trim()])
+  const named = all.find(([k, v]) => /^(text|message|body|content)$/i.test(k) && v)
+  const rest = all.flatMap(([k, v]) => [k, v]).filter((v) => !/^(text|message|body|content|key|value)?$/i.test(v)).sort((a, b) => b.length - a.length)
+  return String(named && rest.length < 2 ? named[1] : rest.find((v) => /ghs|gh[¢₵]/i.test(v)) || named?.[1] || '').slice(0, 20000)
+}

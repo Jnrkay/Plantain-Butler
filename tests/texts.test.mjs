@@ -1,7 +1,7 @@
 // Real formats, invented people, numbers and amounts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readText, splitTexts, fromAnswer, masked, sameText } from '../src/lib/texts.js'
+import { readText, splitTexts, fromAnswer, masked, sameText, textIn } from '../src/lib/texts.js'
 const has = (a, b) => { for (const k in b) assert.deepEqual(a?.[k], b[k], k) }
 const T = {
   got: '0000010000000001 Confirmed. You have received GHS300.00 as payment from GT Bank on 2026-11-03 at 14:20:11. Your new Telecel Cash balance is GHS312.50. Stay alert. Never share your PIN or OTP with anyone or click unknown links. Protect your personal information.',
@@ -29,3 +29,10 @@ test('nothing kept can identify an account or a phone', () => { for (const t of 
 test('several texts pasted together come apart', () => assert.equal(splitTexts([T.got, T.paid].join('\n') + '\n' + T.gtRef + '\n' + T.gtIn).length, 4))
 test('the same text is recognised however it is spaced', () => assert.equal(sameText(T.gtRef), sameText(T.gtRef.replace(/\n/g, '  '))))
 test('an amount Claude made up is refused', () => { const t = 'SAMPLE BANK: GHS 70.00 debited from A/C xx99 at Shop', a = { type: 'payment', label: 'Sample Bank', account: '', kind: 'out', amount: 70, party: 'Shop' }; has(fromAnswer(t, a), { source: 'samplebank', amount: 70, title: 'Shop' }); assert.equal(fromAnswer(t, { ...a, amount: 700 }), null) })
+
+test('finds the message however the shortcut names it', () => {
+  const m = 'GHS test'
+  for (const b of [{ text: m }, { Text: m }, { ' TEXT ': m }, { Message: m }, { anything: m }, { [m]: 'text' }, { text: [m] }, { text: { Content: m } }, m]) assert.equal(textIn(b), m)
+  for (const b of [{}, { text: '' }, { '': '' }, null, undefined, '', { text: 'text' === 'x' ? 1 : null }]) assert.equal(textIn(b), '')
+  assert.equal(textIn({ text: 'Shortcut Input', other: 'Paid GHS5.00 to Shop' }), 'Paid GHS5.00 to Shop')
+})

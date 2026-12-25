@@ -2,7 +2,7 @@
 // The text itself is never stored or logged. What's kept is what it says, in that person's Review.
 import crypto from 'node:crypto'
 import { SUPABASE_URL as PUBLIC_URL, SUPABASE_ANON_KEY as PUBLIC_KEY } from '../src/lib/supabaseConfig.js'
-import { ASK, fromAnswer, readText, sameText, splitTexts } from '../src/lib/texts.js'
+import { ASK, fromAnswer, readText, sameText, splitTexts, textIn } from '../src/lib/texts.js'
 
 export const config = { maxDuration: 60 }
 const URL_ = (process.env.SUPABASE_URL || PUBLIC_URL).replace(/\/$/, ''), KEY = process.env.SUPABASE_ANON_KEY || PUBLIC_KEY
@@ -24,19 +24,28 @@ async function askClaude(text) {
   const out = (await r.json()).content?.find((b) => b.type === 'text')?.text || ''
   try { return fromAnswer(text, JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))) } catch { return null }
 }
+const OLD_LINK = 'This link no longer works. Make a new one in Plantain Butler, then paste it into the shortcut.'
 const hashOf = (t) => crypto.createHash('sha256').update(sameText(t)).digest('hex')
-// A Shortcut can send the text as JSON, as a form, or as the whole body
-const textFrom = (req) => { const b = req.body; return String((typeof b === 'string' ? b : Buffer.isBuffer(b) ? b.toString('utf8') : b?.text ?? b?.message ?? '') || '').slice(0, 20000) }
+const bodyOf = (req) => { try { const b = req.body; return textIn(Buffer.isBuffer(b) ? b.toString('utf8') : b) } catch { return '' } }
+// Why an attempt did or didn't work. Never what the text said, and never the link.
+const note = (what) => console.log(`texts: ${what}`)
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Send a text with POST.' })
-  const raw = textFrom(req), link = String(req.query?.k || ''), bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')
-  if (!raw.trim()) return res.status(400).json({ error: 'No text arrived. In the shortcut, set "text" to Shortcut Input.' })
+  const raw = bodyOf(req), link = String(req.query?.k || ''), bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')
   try {
+    if (!raw.trim()) {
+      // The play button in Shortcuts runs it with no message. An empty add checks the link and changes nothing.
+      const good = link && (await rpc('add_text', { p_token: link, p_hash: '', p: {} })) !== 'no link'
+      note(`empty, link ${good ? 'good' : 'bad'}`)
+      if (good) return res.status(200).json({ result: 'Connected. Your link works. No message came with this run, which is normal for the play button. Now ask someone to text you "GHS test".' })
+      return link ? res.status(401).json({ error: OLD_LINK }) : res.status(400).json({ error: 'No text arrived.' })
+    }
     if (link) {
       const hash = hashOf(raw), l = await rpc('open_text_link', { p_token: link, p_hash: hash })
-      if (!l.ok) return res.status(401).json({ error: 'This link no longer works. Make a new one in Plantain Butler.' })
+      note(l.ok ? 'arrived, link good' : 'arrived, link bad')
+      if (!l.ok) return res.status(401).json({ error: OLD_LINK })
       if (l.busy) return res.status(429).json({ error: 'Too many texts today.' })
       if (l.seen) return res.status(200).json({ result: 'seen' })
       let x = readText(raw, { own: l.name })
