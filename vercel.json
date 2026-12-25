@@ -15,6 +15,10 @@
     },
     "api/texts.js": {
       "maxDuration": 60
+    },
+    "api/dbstep.js": {
+      "maxDuration": 60,
+      "includeFiles": "{supabase,lib-tmp}/**"
     }
   },
   "rewrites": [
