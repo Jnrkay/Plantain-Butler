@@ -2,7 +2,7 @@
 // not the database's. Without a client ID, or on any other address, the sign in goes through Supabase.
 import { googleUrl, readReturn } from './googleReturn'
 import { supabase } from './supabase'
-export const CLIENT_ID = ''
+export const CLIENT_ID = '328553787640-8qaqajig228kr1t53cc0mvfgd9ep59rf.apps.googleusercontent.com'
 const HOME = 'https://plantain-butler.vercel.app', PATH = '/signin', KEY = 'pb-google'
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)))
