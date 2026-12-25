@@ -55,7 +55,7 @@ export default async function handler(req, res) {
       if (l.seen) return res.status(200).json({ result: 'seen' })
       let x = texts ? readText(raw, { own: l.name }) : isChat(alert.app) ? { type: 'ignore' } : readAlert(alert)
       if (!x && l.ask && hasMoney(raw)) { await rpc('open_text_link', { p_token: link, p_hash: hash, p_ask: true }); x = texts ? await askClaude(raw, { live: true }) : await askClaude(alertWords(alert).text, { live: true, alert }) }
-      if (!x || x.type === 'ignore') return res.status(200).json({ result: x ? 'ignored' : l.claude === false ? 'Not understood. Claude is off in Plantain Butler, so it was not read any further.' : 'not understood' })
+      if (!x || x.type === 'ignore') return res.status(200).json({ result: x ? 'ignored' : l.claude === false ? 'Not understood. AI features are off in Plantain Butler, so it was not read any further.' : 'not understood' })
       return res.status(200).json({ result: await rpc('add_text', { p_token: link, p_hash: hash, p: x }) })
     }
     if (!bearer) return res.status(401).json({ error: 'Sign in first.' })

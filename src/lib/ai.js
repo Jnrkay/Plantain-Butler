@@ -6,7 +6,7 @@ export async function callButler(body) {
   if (!(await accessToken())) throw new Error('Please sign in again to use Butler.')
   if ((await claudeNow()) !== true) {
     window.dispatchEvent(new Event(ASK))
-    throw new Error('Claude is off. Turn it on, then try again.')
+    throw new Error('AI features are off. Turn them on, then try again.')
   }
   const token = await accessToken()
   const post = () => fetch('/api/anthropic', {

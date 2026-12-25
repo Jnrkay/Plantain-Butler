@@ -401,7 +401,7 @@ function PasteSheet({ onClose }) {
     try {
       const n = await inbox.paste(text)
       if (n.added) { onClose(); go({ tab: 'review' }); return say(`${many(n.added, 'payment')} to review${n.seen ? `, ${n.seen} already here` : ''}`) }
-      setMsg(n.seen ? 'Already here.' : n.balance ? 'That one only says your balance. I noted it.' : n.unknown ? (claude === true ? 'I could not read that one. Is it a payment text?' : 'The app does not know that wording. Turn on Claude in Settings and it can read it.') : 'There is no payment in that text.')
+      setMsg(n.seen ? 'Already here.' : n.balance ? 'That one only says your balance. I noted it.' : n.unknown ? (claude === true ? 'I could not read that one. Is it a payment text?' : 'The app does not know that wording. Turn on AI features in Settings and it can read it.') : 'There is no payment in that text.')
     } catch (e) { setMsg(navigator.onLine === false ? 'Connect to the internet first.' : e.message) }
     setBusy(false)
   }
@@ -420,16 +420,17 @@ function ClaudeSheet({ onClose }) {
   const answer = async (v) => {
     if (v === claude) return onClose()
     setBusy(true)
-    try { await answerClaude(v); onClose(); say(v ? 'Claude is on' : 'Claude is off') } catch { say('Connect to the internet first'); setBusy(false) }
+    try { await answerClaude(v); onClose(); say(v ? 'AI features are on' : 'AI features are off') } catch { say('Connect to the internet first'); setBusy(false) }
   }
   return (
-    <Panel title={on ? 'Claude is on' : 'Let Claude help?'} onClose={onClose}>
-      <p style={{ marginTop: 0 }}>Claude is an AI made by Anthropic, a separate company. It answers in Butler, reads receipts, and reads payment messages the app does not know.</p>
+    <Panel title={on ? 'AI features are on' : 'Turn on AI features?'} onClose={onClose}>
+      <p style={{ marginTop: 0 }}>The AI answers in Butler, reads receipts, and reads payment messages the app does not know. A separate company runs it, so we ask you first.</p>
       <div className="rows" style={{ marginTop: 16 }}>
         <div className="r"><Ic k="chat" /><span className="g"><b>What is sent to it</b><em>What you ask, and photos or files you add. Your name, balances, payments, bills, stock and list, so it can answer. Names of things you buy. Payment messages the app cannot read.</em></span></div>
         <div className="r"><Ic k="lock" /><span className="g"><b>What is never sent</b><em>Your password, your sign in email and your private link.</em></span></div>
         <div className="r"><Ic k="ok" /><span className="g"><b>{on ? 'If you turn it off' : 'If you say no'}</b><em>Everything else still works. You can change this in Settings at any time.</em></span></div>
       </div>
+      <p className="fine">The AI is Claude, made by Anthropic.</p>
       <div className="bs">{on ? <><Btn kind="o" onClick={onClose}>Keep it on</Btn><Btn onClick={() => answer(false)} disabled={busy}>Turn off</Btn></> : <><Btn kind="o" onClick={() => answer(false)} disabled={busy}>No thanks</Btn><Btn onClick={() => answer(true)} disabled={busy}>{busy ? 'One moment' : 'Allow'}</Btn></>}</div>
     </Panel>
   )

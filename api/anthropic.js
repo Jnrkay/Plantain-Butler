@@ -68,7 +68,7 @@ export default async function handler(req, res) {
     if (!user) return res.status(401).json({ error: 'Your session expired. Sign in again.' })
 
     // They have to have said yes first. The app asks; this makes sure.
-    if (user.user_metadata?.claude !== true) return res.status(403).json({ error: 'Claude is off. Turn it on in Settings to use this. If you do not see it there, refresh the app.', code: 'claude_off' })
+    if (user.user_metadata?.claude !== true) return res.status(403).json({ error: 'AI features are off. Turn them on in Settings to use this. If you do not see them there, refresh the app.', code: 'claude_off' })
 
     const used = await countRequest(token)
     if (used > DAILY_LIMIT) {
@@ -96,12 +96,12 @@ export default async function handler(req, res) {
     try { data = JSON.parse(text) } catch { return res.status(502).json({ error: 'Invalid response from API', detail: text.slice(0, 200) }) }
     if (!response.ok) {
       const msg = data?.error?.message || ''
-      if (/usage limits/i.test(msg)) return res.status(503).json({ error: 'Butler has hit its monthly spending cap. Raise it in the Claude Console to continue.' })
+      if (/usage limits/i.test(msg)) return res.status(503).json({ error: 'Butler has reached its limit for this month. Everything else still works.' })
       return res.status(response.status).json({ error: msg || `API error ${response.status}` })
     }
     return res.status(200).json(data)
   } catch (err) {
     if (err.name === 'AbortError') return res.status(504).json({ error: 'Request timed out — try a smaller image' })
-    return res.status(500).json({ error: 'Failed to reach Anthropic API', detail: err.message })
+    return res.status(500).json({ error: 'Could not reach the AI. Try again in a moment.', detail: err.message })
   }
 }

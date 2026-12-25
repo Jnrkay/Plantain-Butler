@@ -54,7 +54,7 @@ export function Settings() {
       <Sec title="Money" /><div className="rows"><Row icon={<Ic k="wallet" />} title="Wallets" end={<span className="a"><em>{m.wallets.length}</em></span>} next onClick={() => go({ page: 'wallets' })} />
         <Row icon={<Ic k="inbox" />} title={inbox.link?.last_at ? 'Smart logging' : 'Set up smart logging'} sub={inbox.link ? (inbox.link.last_at ? `Last one ${ago(inbox.link.last_at)}` : 'Waiting for the first payment') : 'Log payments from texts and apps'} next onClick={() => go({ page: 'texts' })} /></div>
       <Sec title="Bill reminders" /><Seg small label="Bill reminders" value={String(settings.remindDays)} onChange={(v) => saveSettings({ remindDays: +v })} options={[['1', '1 day before'], ['3', '3 days'], ['7', '7 days']]} />
-      <Sec title="Privacy" /><div className="rows"><Row icon={<Ic k="chat" />} title="Claude" sub={claude === true ? 'On. Answers in Butler and reads receipts' : 'Off. Nothing is sent to it'} next onClick={() => open('claude')} /></div>
+      <Sec title="Privacy" /><div className="rows"><Row icon={<Ic k="chat" />} title="AI features" sub={claude === true ? 'On. Answers in Butler and reads receipts' : 'Off. Nothing is sent to the AI'} next onClick={() => open('claude')} /></div>
       <Sec title="You" />
       <div className="rows">
         <Row icon={<Ic k="ok" />} title={syncText(sync)} sub={email} onClick={() => store.refresh()} />
