@@ -12,10 +12,6 @@
           "type": "schedule/v1beta"
         }
       ]
-    },
-    "api/dbstep.js": {
-      "maxDuration": 60,
-      "includeFiles": "{supabase,lib-tmp}/**"
     }
   },
   "rewrites": [
