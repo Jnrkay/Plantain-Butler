@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../lib/supabaseConfig'
 import { C, TX, sans, mono } from '../lib/theme'
 import { invited } from '../lib/invite'
+import { finishGoogle, returned, startGoogle } from '../lib/google'
 import { Tag, Field, TextInput, Button, reset } from './ui'
 
 const friendly = (e, open) => {
@@ -95,9 +96,18 @@ export default function SignIn() {
 
   const google = async () => {
     setError('')
-    const { error: e } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })
+    const { error: e } = await startGoogle()
     if (e) setError(friendly(e, open))
   }
+  // Back from Google
+  const [arriving, setArriving] = useState(false)
+  useEffect(() => {
+    const r = returned()
+    if (!r) return
+    if (!r.token) { if (r.error) setError(r.error); return }
+    setArriving(true)
+    finishGoogle(r).then(({ error: e }) => { if (e) { setArriving(false); setError(friendly(e, open)) } }, () => { setArriving(false); setError("Can't reach the server. Check your connection.") })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!cooldown) return
@@ -157,6 +167,8 @@ export default function SignIn() {
   const pasteFromClipboard = async () => {
     try { const t = await navigator.clipboard.readText(); if (t) setCode(t.trim()) } catch { /* permission denied — user can paste manually */ }
   }
+
+  if (arriving) return <Shell step={2} title="Signing you in"><p style={sans(14, 400, { lineHeight: '20px', color: C.ink70 })}>One moment.</p></Shell>
 
   if (step === 1) {
     return (

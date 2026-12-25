@@ -1,4 +1,4 @@
-import { potIcon, symbolOf, firstWord, dayLabel } from '../lib/money'
+import { potIcon, symbolOf, dayLabel } from '../lib/money'
 import { useMoney } from './ctx'
 import { Ic, Tic } from './icons'
 import { Amt, Bar, CurPill, Flag, Lnk, None, Roll, Sec, Tx, calm } from './parts'
@@ -27,17 +27,16 @@ function Card({ hot, corner, icon, name, amount, k, neg, children, onClick }) {
 }
 
 export default function Home() {
-  const { m, f, account, homeName, people, hide, setHide, spent, setSpent, view, setView, open, go, pickCurrency, initials } = useMoney()
+  const { m, f, account, homeName, hide, setHide, spent, setSpent, view, setView, open, go, pickCurrency, initials } = useMoney()
   const personal = account === 'personal', total = f.full(m.total), out = f.full(m.spent), size = fitHero(symbolOf(f.main), total, out)
   const lack = m.bills.find((b) => b.short > 0 && b.n <= 30), rest = m.bills.filter((b) => b !== lack).slice(0, lack ? 2 : 3)
   const soon = m.bills.filter((b) => b === lack || rest.includes(b)), W = view === 'wallets', month = monthName(m.now)
-  const names = people.map((p) => firstWord(p.name || p.email))
   return (
     <>
       <div className="top">
         <button type="button" className="acc" onClick={() => go({ page: 'settings' })}>
           <span className="av" style={personal ? { background: 'var(--ink)' } : undefined}><Tx>{initials}</Tx></span>
-          <span className="who1"><b>{homeName}</b><em>{personal || names.length < 2 ? 'Only you' : names.length > 3 ? `${names.length} people` : names.join(' and ')}</em></span>
+          <span className="who1"><b>{homeName}</b></span>
         </button>
         <span className="tr2">
           <button type="button" className="sq" onClick={() => setHide(!hide)} aria-pressed={hide} aria-label={hide ? 'Show amounts' : 'Hide amounts'}><Ic k={hide ? 'shut' : 'eye'} /></button>

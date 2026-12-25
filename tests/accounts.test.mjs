@@ -24,3 +24,18 @@ test('Claude is refused on the server until the person has said yes', async () =
     assert.deepEqual(await ask({ claude: true }), [200, true])
   } finally { globalThis.fetch = real }
 })
+
+test('Google comes back to our own address, and only an answer to our own question is used', async () => {
+  const { googleUrl, readReturn } = await import('../src/lib/googleReturn.js')
+  const u = new URL(googleUrl({ id: 'abc', back: 'https://example.com/signin', state: 's1', nonce: 'n1' }))
+  assert.equal(u.host, 'accounts.google.com')
+  assert.equal(u.searchParams.get('redirect_uri'), 'https://example.com/signin')
+  assert.equal(u.searchParams.get('scope'), 'openid email profile')
+  const asked = { state: 's1', nonce: 'raw', at: 1000 }
+  assert.deepEqual(readReturn('#state=s1&id_token=tok', asked, 2000), { token: 'tok', nonce: 'raw' })
+  assert.equal(readReturn('', asked, 2000), null)
+  assert.ok(readReturn('#state=other&id_token=tok', asked, 2000).error)
+  assert.ok(readReturn('#state=s1&id_token=tok', null, 2000).error)
+  assert.ok(readReturn('#state=s1&id_token=tok', asked, 1000 + 11 * 60e3).error)
+  assert.deepEqual(readReturn('#state=s1&error=access_denied', asked, 2000), { error: '' })
+})

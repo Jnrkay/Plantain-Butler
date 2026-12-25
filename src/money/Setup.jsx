@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BASE, KIND, PRESETS, curName, formatter, many, newPot, newWallet, plain, r2, symbolOf } from '../lib/money'
 import { supabase } from '../lib/supabase'
+import { saveName } from '../lib/me'
 import { forgetInvite, forgetJoined, invited, justJoined, markJoined } from '../lib/invite'
 import { useMoney } from './ctx'
 import { Ic, Tic } from './icons'
@@ -81,7 +82,7 @@ export default function Setup({ leave, onDone, signOut, knownName, named: hasNam
   // Someone else already set this account up: there is nothing to fill in, only a hello
   const enter = () => {
     if (!hasName && !name.trim()) return say('Add your name first')
-    if (!hasName) supabase.auth.updateUser({ data: { name: name.trim() } }).catch(() => {})
+    if (!hasName) saveName(name).catch(() => {})
     sweep(() => {
       const n = {}; m.wallets.forEach((w) => { n[w.currency] = (n[w.currency] || 0) + 1 })
       store.saveSettings({ setupAt: new Date().toISOString(), main: store.settings?.setupAt ? main : Object.keys(n).sort((a, b) => n[b] - n[a])[0] || BASE })
@@ -92,7 +93,7 @@ export default function Setup({ leave, onDone, signOut, knownName, named: hasNam
     if (busy) return
     if (step === 'in') return enter()
     if (step === 1) {
-      if (!knownName && name.trim()) supabase.auth.updateUser({ data: { name: name.trim() } }).catch(() => {})
+      if (!knownName && name.trim()) saveName(name).catch(() => {})
       setBusy(true)
       try { if (kind !== account) await store.openAccount(kind); else await store.refresh() } catch { setBusy(false); return say('Connect to the internet first') }
       setBusy(false)
@@ -280,7 +281,7 @@ function Join({ name, store }) {
     setBusy(true); setMsg('')
     try {
       if (!(await store.canSwitch())) throw new Error('Connect to the internet first.')
-      if (name.trim()) await supabase.auth.updateUser({ data: { name: name.trim() } })
+      if (name.trim()) await saveName(name)
       const { data, error } = await supabase.rpc('join_household', { p_code: code })
       if (error) throw error
       if (data?.status !== 'limit') forgetInvite()

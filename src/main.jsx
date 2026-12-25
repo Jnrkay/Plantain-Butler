@@ -4,8 +4,10 @@ import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import './index.css'
 import { takeInvite } from './lib/invite'
+import { takeGoogle } from './lib/google'
 
 takeInvite()
+takeGoogle()
 
 // iOS Safari only applies :active (our press feedback) when a touch listener exists
 document.addEventListener('touchstart', () => {}, { passive: true })

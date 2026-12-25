@@ -7,6 +7,7 @@ import { buildModel, annotate, typeOf, typeKey, ruleType, guessBrand, findItem, 
 import { classifyNames } from './lib/ai'
 import { ASK, claudeNow, claudeOf } from './lib/consent'
 import { invited } from './lib/invite'
+import { ownName } from './lib/me'
 import { useButlerData, CHAT_KEY } from './lib/butlerData'
 import { BASE, many, r2 } from './lib/money'
 import { MoneyCtx } from './money/ctx'
@@ -83,7 +84,6 @@ export default function App() {
   const model = useMemo(() => buildModel(store.inventory, transactions, learning), [store.inventory, transactions, learning])
   const inventory = useMemo(() => annotate(store.inventory, model), [store.inventory, model])
   const saveInv = useCallback((list) => store.saveInv(list.map(clean)), [store.saveInv])
-  const myName = store.session?.user?.user_metadata?.name || (store.account === 'household' ? profile?.name : '') || ''
   // Butler's conversations (private to this person) and memories
   const butler = useButlerData(store.phase === 'ready' ? store.householdId : null, store.session?.user?.id)
   const [chatId, setChatIdRaw] = useState(() => { try { return JSON.parse(localStorage.getItem(CHAT_KEY)) } catch { return null } })
@@ -247,7 +247,7 @@ export default function App() {
     }
   }, [transactions, inventory])
 
-  const money = useMoneyApp({ store, addPurchase: (...a) => addTransaction(...a), removePurchase, name: myName })
+  const money = useMoneyApp({ store, addPurchase: (...a) => addTransaction(...a), removePurchase }), { myName } = money
 
   // Asked once, when nothing else is open: join the household from an invite link, then whether Claude may help
   const settled = store.phase === 'ready' && !!store.settings?.setupAt && !sheet && !money.sheet && !menuOpen
@@ -291,7 +291,7 @@ export default function App() {
     }
     return (
       <MoneyCtx.Provider value={money}>
-        <Setup knownName={myName} named={!!store.session?.user?.user_metadata?.name} facts={facts} signOut={store.signOut} leave={wentTo.current ? () => { const back = wentTo.current; wentTo.current = null; store.openAccount(back).catch(() => money.say('Connect to the internet first')) } : null}
+        <Setup knownName={myName} named={!!ownName(store.session)} facts={facts} signOut={store.signOut} leave={wentTo.current ? () => { const back = wentTo.current; wentTo.current = null; store.openAccount(back).catch(() => money.say('Connect to the internet first')) } : null}
           onDone={() => { wentTo.current = null; setArrived(true); setTimeout(() => setArrived(false), 900); money.go({ tab: 'home' }); money.say('All set') }} />
         {overlays}
       </MoneyCtx.Provider>

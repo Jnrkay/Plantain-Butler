@@ -1,4 +1,5 @@
 // Joins the store to the money screens: balances, what each tap does, and small per-phone choices
+import { ownName, saveName } from '../lib/me'
 import { answerClaude, claudeOf } from '../lib/consent'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BASE, buildMoney, formatter, newEntry, newPot, nextDue, dayLabel, potCats, r2, recall, today } from '../lib/money'
@@ -19,18 +20,23 @@ function useToday() {
   return d
 }
 
+const NOBODY = []
 function usePeople(store) {
-  const ready = store.phase === 'ready' && store.account === 'household', [people, setPeople] = useState(() => read(PEOPLE_KEY, []))
+  const ready = store.phase === 'ready' && store.account === 'household', hid = store.householdId, [seen, setSeen] = useState(() => read(PEOPLE_KEY, null))
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('list_members')
-    if (!error && data) { setPeople(data); write(PEOPLE_KEY, data) }
-  }, [])
+    if (!error && data) { const x = { hid, list: data }; setSeen(x); write(PEOPLE_KEY, x) }
+  }, [hid])
   useEffect(() => { if (ready) load().catch(() => {}) }, [ready, store.householdId, store.sync.lastSynced, load])
-  return store.account === 'household' ? people : []
+  // Only ever the people of the household that is open, so nobody carries a role or a name into another one
+  return store.account === 'household' && hid && seen?.hid === hid ? seen.list : NOBODY
 }
 
-export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
+export function useMoneyApp({ store, addPurchase, removePurchase }) {
   const rates = useRates(), now = useToday(), people = usePeople(store)
+  // The household keeps the name its owner gave at the start. It is theirs alone, never a member's.
+  const user = store.session?.user, own = ownName(store.session), owner = people.some((p) => p.is_me && p.role === 'owner' && p.user_id === user?.id), name = own || (owner && store.profile?.name) || ''
+  useEffect(() => { if (store.phase === 'ready' && user && name && user.user_metadata?.name !== name) saveName(name).then(() => store.refresh(), () => {}) }, [store.phase, user?.id, name, user?.user_metadata?.name]) // eslint-disable-line react-hooks/exhaustive-deps
   const settings = store.settings || { main: BASE, remindDays: 3 }, { savings, goals } = store.profile || {}, { wallets, pots, entries, bills, transactions } = store, budget = monthlyBudget(store.profile)
   const [ui, setUi] = useState(() => ({ hide: false, view: 'pots', range: '6', ...read(UI_KEY, {}) }))
   const choose = useCallback((patch) => setUi((u) => { const n = { ...u, ...patch }; write(UI_KEY, n); return n }), [])
@@ -151,7 +157,7 @@ export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
   }
 
   return {
-    store, m, f, now, rates, people, settings, account: store.account, householdId: store.householdId, me: store.session?.user?.id, email: store.session?.user?.email, claude: claudeOf(store.session), answerClaude, deleteAccount: store.deleteAccount, sync: store.sync, initials: initials(name) || 'PB',
+    store, m, f, now, rates, people, settings, account: store.account, householdId: store.householdId, me: store.session?.user?.id, email: store.session?.user?.email, claude: claudeOf(store.session), answerClaude, deleteAccount: store.deleteAccount, sync: store.sync, myName: name, setMyName: async (v) => { if (!v.trim() || v.trim() === name) return; try { await saveName(v); store.refresh(); say('Name saved') } catch { say('Connect to the internet first') } }, initials: initials(name) || 'PB',
     hide: ui.hide, setHide: (hide) => choose({ hide }), view: ui.view, setView: (view) => choose({ view }), range: ui.range, setRange: (range) => choose({ range }), spent, setSpent, jump, setJump, busy,
     at, tab: at.tab, go, back: () => { setAt((a) => ({ ...a, page: null, pot: null })); window.scrollTo(0, 0) }, openPot: (pot, potTab) => { setSheet(null); setAt((a) => ({ ...a, tab: 'home', page: null, pot, potTab: potTab || 'home', cat: '' })); window.scrollTo(0, 0) },
     sheet, open: (type, props = {}) => { setToast(null); setSheet({ type, n: Date.now(), ...props }) }, close: () => setSheet(null),

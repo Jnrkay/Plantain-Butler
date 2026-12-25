@@ -25,21 +25,21 @@ export function Wallets() {
 const syncText = (s) => (s.state === 'offline' ? (s.pending ? `Offline, ${many(s.pending, 'change')} waiting` : 'Offline, saved on this phone') : s.state === 'error' ? 'Trying to save again' : s.pending || s.state === 'syncing' ? 'Saving' : 'Everything is saved')
 const Row = ({ icon, title, sub, end, next, ...p }) => <button type="button" className="r" {...p}>{icon}<span className="g"><b>{title}</b>{sub && <em>{sub}</em>}</span>{end}{next && <Ic k="next" s={18} />}</button>
 
-// The household's name, changed right where it is shown
-function HomeName() {
-  const { homeName, rename } = useMoney(), name = homeName === 'Household' ? '' : homeName, [v, setV] = useState(name)
+// A name, changed right where it is shown
+function NameRow({ label, name, save: keep, icon, ...input }) {
+  const [v, setV] = useState(name)
   useEffect(() => setV(name), [name])
-  const save = () => rename(v)
+  const save = () => keep(v)
   return (
     <form className="r nm1" onSubmit={(e) => { e.preventDefault(); e.currentTarget.querySelector('input').blur() }}>
-      <Ic k="pen" /><label className="g"><em>Household name</em><input value={v} onChange={(e) => setV(e.target.value)} onBlur={save} placeholder="Household" autoComplete="off" maxLength={30} enterKeyHint="done" /></label>
+      <Ic k={icon} /><label className="g"><em>{label}</em><input value={v} onChange={(e) => setV(e.target.value)} onBlur={save} autoComplete="off" enterKeyHint="done" {...input} /></label>
       {v.trim() !== name && <button type="submit" className="btn s y" onMouseDown={(e) => e.preventDefault()}><Tx>Save</Tx></button>}
     </form>
   )
 }
 
 export function Settings() {
-  const { claude, open, m, account, homeName, switchTo, people, go, openSheet, settings, saveSettings, sync, email, busy, store, inbox } = useMoney()
+  const { claude, myName, setMyName, rename, open, m, account, homeName, switchTo, people, go, openSheet, settings, saveSettings, sync, email, busy, store, inbox } = useMoney()
   const personal = account === 'personal', acc = (k) => {
     const on = k === account, me = k === 'personal'
     return <Row key={k} aria-pressed={on} disabled={!!busy} onClick={() => switchTo(k)} title={me ? 'Personal' : on ? homeName : 'Household'} sub={busy === k ? 'Opening' : me ? 'Only you can see it' : on && people.length ? many(people.length, 'person', 'people') : 'Shared'}
@@ -49,7 +49,7 @@ export function Settings() {
     <>
       <div className="top"><Back /></div><h2>Settings</h2>
       <Sec title="Account" /><div className="rows">{['household', 'personal'].map(acc)}</div>
-      {!personal && <><Sec title="Household" /><div className="rows"><HomeName /></div><Sec title="People"><Lnk onClick={() => openSheet('household')}>Invite</Lnk></Sec>
+      {!personal && <><Sec title="Household" /><div className="rows"><NameRow label="Household name" icon="home" name={homeName === 'Household' ? '' : homeName} save={rename} placeholder="Household" maxLength={30} /></div><Sec title="People"><Lnk onClick={() => openSheet('household')}>Invite</Lnk></Sec>
         <div className="rows">{people.map((p) => <Row key={p.user_id} onClick={() => openSheet('household')} title={p.name || p.email} sub={p.is_me ? 'You' : 'Full access'} icon={<span className="av" style={p.is_me ? undefined : { background: 'var(--ink)' }}><Tx>{initials(p.name || p.email)}</Tx></span>} />)}</div></>}
       <Sec title="Money" /><div className="rows"><Row icon={<Ic k="wallet" />} title="Wallets" end={<span className="a"><em>{m.wallets.length}</em></span>} next onClick={() => go({ page: 'wallets' })} />
         <Row icon={<Ic k="inbox" />} title={inbox.link?.last_at ? 'Smart logging' : 'Set up smart logging'} sub={inbox.link ? (inbox.link.last_at ? `Last one ${ago(inbox.link.last_at)}` : 'Waiting for the first payment') : 'Log payments from texts and apps'} next onClick={() => go({ page: 'texts' })} /></div>
@@ -57,6 +57,7 @@ export function Settings() {
       <Sec title="Privacy" /><div className="rows"><Row icon={<Ic k="chat" />} title="AI features" sub={claude === true ? 'On. Answers in Butler and reads receipts' : 'Off. Nothing is sent to the AI'} next onClick={() => open('claude')} /></div>
       <Sec title="You" />
       <div className="rows">
+        <NameRow label="Your name" icon="pen" name={myName} save={setMyName} placeholder="Add your name" maxLength={40} />
         <Row icon={<Ic k="ok" />} title={syncText(sync)} sub={email} onClick={() => store.refresh()} />
         <Row icon={<Ic k="in" />} title="Save a backup" sub="A file with everything in this account" onClick={() => exportBackup(null, account)} />
         <Row icon={<Ic k="lock" />} title="Change password" next onClick={() => openSheet('password')} />

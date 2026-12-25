@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { C, TX, sans, mono } from '../lib/theme'
 import { supabase } from '../lib/supabase'
+import { saveName } from '../lib/me'
 import { forgetInvite, inviteLink, markJoined } from '../lib/invite'
 import { Sheet, SheetHeader, Icon, Button, Field, TextInput, reset } from './ui'
 
@@ -30,7 +31,7 @@ export default function HouseholdSheet({ onClose: shut, account, profile, markPr
 
   const ensureName = async () => {
     const n = name.trim()
-    if (n && n !== account?.name) await supabase.auth.updateUser({ data: { name: n } })
+    if (n && n !== account?.name) await saveName(n)
   }
 
   const makeInvite = async () => {
