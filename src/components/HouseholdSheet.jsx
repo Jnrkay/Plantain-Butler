@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { C, TX, sans, mono } from '../lib/theme'
 import { supabase } from '../lib/supabase'
-import { forgetInvite, inviteLink } from '../lib/invite'
+import { forgetInvite, inviteLink, markJoined } from '../lib/invite'
 import { Sheet, SheetHeader, Icon, Button, Field, TextInput, reset } from './ui'
 
 const WAIT = 'Some changes haven’t uploaded yet. Check your connection, then try again.'
@@ -57,7 +57,7 @@ export default function HouseholdSheet({ onClose: shut, account, profile, markPr
     setBusy(''); setConfirm(null)
     if (error) return setMsg(errText(error))
     if (data?.status !== 'limit') forgetInvite()
-    if (data?.status === 'ok') { onClose(); account.switchHousehold(); return }
+    if (data?.status === 'ok') { markJoined(); onClose(); account.switchHousehold(); return }
     setMsg({
       invalid: 'That code didn’t work. Check it, or ask for a new one — codes work once and expire after 7 days.',
       already: 'You’re already in that household.',

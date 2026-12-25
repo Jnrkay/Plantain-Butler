@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BASE, KIND, PRESETS, curName, formatter, many, newPot, newWallet, plain, r2, symbolOf } from '../lib/money'
 import { supabase } from '../lib/supabase'
-import { forgetInvite, invited } from '../lib/invite'
+import { forgetInvite, forgetJoined, invited, justJoined, markJoined } from '../lib/invite'
 import { useMoney } from './ctx'
 import { Ic, Tic } from './icons'
 import { CURRENCIES } from '../lib/currencies'
@@ -41,9 +41,9 @@ async function sweep(middle) {
   requestAnimationFrame(() => requestAnimationFrame(() => { box.remove(); statusBar() }))
 }
 
-export default function Setup({ leave, onDone, signOut, knownName, facts }) {
-  const { store, account, f: baseF, say, householdId, m } = useMoney()
-  const [step, setStep] = useState(leave ? 2 : invited() ? 1 : 0), [kind, setKind] = useState(account), [ghost, setGhost] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(''), [name, setName] = useState('')
+export default function Setup({ leave, onDone, signOut, knownName, named: hasName, facts }) {
+  const { store, account, f: baseF, say, householdId, m, people, homeName } = useMoney()
+  const [step, setStep] = useState(m.pots.length ? 'in' : leave || justJoined() ? 2 : invited() ? 1 : 0), [kind, setKind] = useState(account), [ghost, setGhost] = useState(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(''), [name, setName] = useState('')
   const [main, setMain] = useState(store.settings?.main || BASE)
   const [wallets, setWallets] = useState([]), [pots, setPots] = useState([]), [split, setSplit] = useState({}), [touched, setTouched] = useState(false), [sel, setSel] = useState('')
   const root = useRef(null), canvas = useRef(null), art = useRef(null)
@@ -61,7 +61,7 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
   const named = pots.filter((p) => p.name.trim()), fillable = named.filter((p) => !p.was), used = r2(fillable.reduce((s, p) => s + (split[p.k] || 0), 0)), rest = Math.max(0, r2(free - used)), cur = fillable.find((p) => p.k === sel) || fillable[0]
 
   /* the picture */
-  const picture = ['flow', 'who', 'bars'][step] || 'off'
+  const picture = step === 'in' ? 'who' : ['flow', 'who', 'bars'][step] || 'off'
   useEffect(() => { art.current = createArt(canvas.current); return () => art.current.stop() }, [])
   const draw = () => {
     const el = root.current?.querySelector('[data-art]'), a = root.current?.getBoundingClientRect(), r = el?.getBoundingClientRect()
@@ -70,6 +70,7 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
   useLayoutEffect(draw)
   useEffect(() => { window.addEventListener('resize', draw); return () => window.removeEventListener('resize', draw) })
   useEffect(() => { statusBar(true); return () => statusBar(false) }, [])
+  useEffect(() => { if (justJoined() && step === 2) { forgetJoined(); say('You have joined. Now add the wallets') } }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* moving between steps: the old words fade out while the new ones fade in */
   const go = (to) => {
@@ -77,8 +78,19 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
     if (old && !calm()) { const c = old.cloneNode(true); c.querySelectorAll('[data-art]').forEach((x) => x.removeAttribute('data-art')); setGhost(c.outerHTML); setTimeout(() => setGhost(null), 170) }
     setStep(to); setOpen('')
   }
+  // Someone else already set this account up: there is nothing to fill in, only a hello
+  const enter = () => {
+    if (!hasName && !name.trim()) return say('Add your name first')
+    if (!hasName) supabase.auth.updateUser({ data: { name: name.trim() } }).catch(() => {})
+    sweep(() => {
+      const n = {}; m.wallets.forEach((w) => { n[w.currency] = (n[w.currency] || 0) + 1 })
+      store.saveSettings({ setupAt: new Date().toISOString(), main: store.settings?.setupAt ? main : Object.keys(n).sort((a, b) => n[b] - n[a])[0] || BASE })
+      forgetJoined(); forgetFigures(); onDone()
+    })
+  }
   const next = async () => {
     if (busy) return
+    if (step === 'in') return enter()
     if (step === 1) {
       if (!knownName && name.trim()) supabase.auth.updateUser({ data: { name: name.trim() } }).catch(() => {})
       setBusy(true)
@@ -86,6 +98,7 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
       setBusy(false)
       // The chosen account may already be set up on another phone
       if (store.current().settings?.setupAt) return
+      if (store.current().pots.length) return go('in')
     }
     if (step === 2) {
       if (!wallets.length) return say('Add a wallet first')
@@ -151,16 +164,22 @@ export default function Setup({ leave, onDone, signOut, knownName, facts }) {
   const rename = (k, name) => setPots((l) => l.map((p) => (p.k === k ? { ...p, name } : p)))
   const canNext = !(step === 3 && !named.length)
   const frame = (o) => (
-    <div key={step} className={`su s${step}`}>
-      <div className="sutop" role="group" aria-label={step ? `Step ${step} of ${shared ? 3 : 4}` : 'Setup'}><span />
-        {leave ? <Lnk onClick={leave}>Leave</Lnk> : step === 0 ? <Lnk onClick={signOut}>Sign out</Lnk> : null}</div>
+    <div key={step} className={`su s${step === 'in' ? '1 sin' : step}`}>
+      <div className="sutop" role="group" aria-label={step > 0 ? `Step ${step} of ${shared ? 3 : 4}` : 'Setup'}><span />
+        {leave ? <Lnk onClick={leave}>Leave</Lnk> : step === 0 || step === 'in' ? <Lnk onClick={signOut}>Sign out</Lnk> : null}</div>
       {o.head}{o.art && <div className="art" data-art={picture} />}<div className="subody">{o.body}</div>
       <div className="bt">{step > (leave ? 2 : 0) && <button type="button" className="btn bk" onClick={() => go(step - 1)} aria-label="Back"><Ic k="back" s={20} /></button>}<button type="button" className="btn y" onClick={next} aria-disabled={!canNext || busy}><Tx>{busy ? 'One moment' : o.next || 'Next'}</Tx></button></div>
     </div>
   )
 
   let view
-  if (step === 0) {
+  if (step === 'in') {
+    const others = people.filter((p) => !p.is_me).map((p) => (p.name || '').trim().split(/\s+/)[0] || p.email), called = homeName !== 'Household' && homeName !== 'Personal' ? homeName : ''
+    const who = others.length > 2 ? `${others.slice(0, 2).join(', ')} and ${many(others.length - 2, 'other')}` : others.join(' and ')
+    view = frame({ art: true, next: account === 'personal' ? 'Open it' : 'Open household', body: <><h2>{account === 'personal' ? 'Your account is ready' : `You are in${called ? `, welcome to ${called}` : ''}`}</h2>
+      <p>{who ? `You share this household with ${who}. ` : ''}It is already set up with {many(m.pots.length, 'pot')} and {many(m.wallets.length, 'wallet')}, so there is nothing to fill in.</p>
+      {!hasName && <label className="who"><span className="l10">Your name</span><input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && enter()} placeholder="Ama" autoComplete="given-name" maxLength={40} enterKeyHint="done" /></label>}</> })
+  } else if (step === 0) {
     view = frame({ art: true, next: 'Get started', body: <><h2>See what comes in, and how it goes out</h2><p>Add your wallets, split your money into pots, and get smart insights into your spending.</p>{facts.logged > 0 && <p>Your {many(facts.logged, 'purchase')}, stock and list are safe.</p>}</> })
   } else if (step === 1) {
     view = frame({ art: true, body: <><h2 id="whoh">Who is this for?</h2>
@@ -265,7 +284,7 @@ function Join({ name, store }) {
       const { data, error } = await supabase.rpc('join_household', { p_code: code })
       if (error) throw error
       if (data?.status !== 'limit') forgetInvite()
-      if (data?.status === 'ok' || data?.status === 'already') return store.switchHousehold()
+      if (data?.status === 'ok' || data?.status === 'already') { markJoined(); return store.switchHousehold() }
       setMsg(data?.status === 'limit' ? 'Too many tries today. Try again tomorrow.' : 'That code did not work. Codes work once and last 7 days.')
     } catch (x) { setMsg(x.message || 'Could not join. Try again.') }
     setBusy(false)

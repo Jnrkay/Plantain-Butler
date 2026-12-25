@@ -291,7 +291,7 @@ export default function App() {
     }
     return (
       <MoneyCtx.Provider value={money}>
-        <Setup knownName={myName} facts={facts} signOut={store.signOut} leave={wentTo.current ? () => { const back = wentTo.current; wentTo.current = null; store.openAccount(back).catch(() => money.say('Connect to the internet first')) } : null}
+        <Setup knownName={myName} named={!!store.session?.user?.user_metadata?.name} facts={facts} signOut={store.signOut} leave={wentTo.current ? () => { const back = wentTo.current; wentTo.current = null; store.openAccount(back).catch(() => money.say('Connect to the internet first')) } : null}
           onDone={() => { wentTo.current = null; setArrived(true); setTimeout(() => setArrived(false), 900); money.go({ tab: 'home' }); money.say('All set') }} />
         {overlays}
       </MoneyCtx.Provider>
