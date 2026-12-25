@@ -1,8 +1,9 @@
 // A1 · Dashboard (Figma 23:5539)
 import { useEffect, useState } from 'react'
 import { C, TX, sans, mono } from '../lib/theme'
-import { MONTHS_LONG, money, monthlyBudget, sum, isLow } from '../lib/derive'
-import { Header, Tag, Money, Barcode, Icon, reset } from './ui'
+import { money, sum, isLow } from '../lib/derive'
+import { PotHero, PotMeter } from '../money/PotPage'
+import { Header, Icon, reset } from './ui'
 
 function Stat({ label, value, sub, first }) {
   return (
@@ -15,32 +16,6 @@ function Stat({ label, value, sub, first }) {
       <span style={sans(11, 400, { color: C.ink80, whiteSpace: 'nowrap' })}>{sub}</span>
     </div>
   )
-}
-
-// The month's total counts up the first time Home opens in a session (then stays put)
-let countedUp = false
-function useCountUp(target, ms = 650) {
-  const [v, setV] = useState(countedUp ? target : 0)
-  useEffect(() => {
-    if (countedUp || !target || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { countedUp = true; setV(target); return }
-    countedUp = true
-    let raf, start
-    const tick = (t) => {
-      start ??= t
-      const p = Math.min(1, (t - start) / ms)
-      setV(target * (1 - Math.pow(1 - p, 3)))
-      if (p < 1) raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => { cancelAnimationFrame(raf); setV(target) }
-  }, [target]) // eslint-disable-line react-hooks/exhaustive-deps
-  return v
-}
-
-// Hero figure shrinks for very large totals so it never overflows the column
-const heroSize = (s) => {
-  const len = s.replace(/,/g, '').length + s.split(',').length * 0.35
-  return len <= 6.4 ? 72 : Math.max(44, Math.floor((72 * 6.4) / len))
 }
 
 const STEPS = [
@@ -108,14 +83,8 @@ function GettingStarted({ profile, inventory, transactions, openSheet, setPage, 
   )
 }
 
-export default function Dashboard({ header, profile, inventory, transactions, monthTx, totalSpend, lowStock, shoppingList, openSheet, setPage, saveProfile }) {
-  const month = MONTHS_LONG[new Date().getMonth()].toUpperCase()
-  const budget = monthlyBudget(profile)
-  const left = budget - totalSpend
-  const totalStr = money(totalSpend)
-  const size = heroSize(totalStr)
-  const shown = useCountUp(totalSpend)
-
+export default function Dashboard({ header, profile, inventory, transactions, lowStock, shoppingList, openSheet, setPage, saveProfile, money: { m } }) {
+  const pot = m.supplies
   const toBuy = shoppingList.filter((s) => !s.checked)
   const est = sum(toBuy, (s) => (Number(s.estPrice) || 0) * (Number(s.qty) || 1))
   const lowOnList = toBuy.filter((s) => isLow(inventory.find((i) => i.name.toLowerCase().trim() === String(s.name).toLowerCase().trim()))).length
@@ -124,41 +93,18 @@ export default function Dashboard({ header, profile, inventory, transactions, mo
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: 'calc(100dvh - env(safe-area-inset-top, 0px))' }}>
       <Header {...header} />
 
-      {/* Hero 23:5561 */}
-      <section style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '16px 20px 12px' }}>
-        <Tag>TOTAL SPENT · {month}</Tag>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-          <span style={mono(13, 500, { color: C.ink80 })}>GHS</span>
-          <Money value={money(shown)} size={size} tracking={-size * 0.05} />
-        </div>
-      </section>
+      <div className="mb" style={{ padding: '8px 20px 12px' }}><PotHero p={pot} /></div>
 
       {/* Stats 23:5567 */}
       <section style={{ padding: '0 20px' }}>
         <div style={{ display: 'flex', borderTop: `1px solid ${C.ink18}`, borderBottom: `1px solid ${C.ink18}` }}>
           <Stat first label="IN STOCK" value={inventory.length} sub="items tracked" />
           <Stat label="LOW STOCK" value={lowStock.length} sub="needs restock" />
-          <Stat label="THIS MONTH" value={monthTx.length} sub="transactions" />
+          <Stat label="THIS MONTH" value={pot.month.length} sub="payments" />
         </div>
       </section>
 
-      {/* Budget 23:5581 */}
-      <section style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '16px 20px' }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-          <span style={TX.label}>BUDGET LEFT</span>
-          {budget > 0 ? (
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, ...sans(24, 300, { letterSpacing: -0.72 }) }}>
-              <span style={{ color: left < 0 ? C.ember : C.ink, whiteSpace: 'nowrap' }}>{left < 0 ? '−' : ''}{money(Math.abs(left))}</span>
-              <span style={{ color: C.ink55, whiteSpace: 'nowrap' }}>/ {money(budget)}</span>
-            </div>
-          ) : (
-            <button onClick={() => openSheet('budgets')} style={{ ...reset, ...sans(14, 500, { color: C.ink, textDecoration: 'underline', textUnderlineOffset: 3 }) }}>
-              Set a monthly budget
-            </button>
-          )}
-        </div>
-        <Barcode bars={88} fraction={budget > 0 ? totalSpend / budget : 0} on={left < 0 ? C.ember : C.ink} />
-      </section>
+      <div className="mb" style={{ padding: '0 20px 16px' }}><PotMeter p={pot} /></div>
 
       <GettingStarted profile={profile} inventory={inventory} transactions={transactions} openSheet={openSheet} setPage={setPage} saveProfile={saveProfile} />
 

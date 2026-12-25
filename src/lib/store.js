@@ -17,6 +17,9 @@ const num = (v, d = 0) => (Number.isFinite(Number(v)) && v !== '' && v !== null 
 const numOrNull = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v))
 const strOrNull = (v) => (v === null || v === undefined || !String(v).trim() ? null : String(v).trim())
 const dateOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : null)
+const numUndef = (v) => (v === null || v === undefined ? undefined : Number(v))
+const cut = (v, n) => String(v || '').trim().slice(0, n)
+const cur = (v) => (/^[A-Z]{3}$/.test(v || '') ? v : 'GHS')
 const STATUSES = ['high', 'medium', 'low']
 
 export const COLLECTIONS = {
@@ -45,10 +48,13 @@ export const COLLECTIONS = {
       qty: num(t.qty, 1), price: num(t.price), category: t.category || 'Other', store: t.store || null,
       date: dateOrNull(t.date) || today(),
       brand: strOrNull(t.brand), product_type: strOrNull(t.productType),
+      wallet_id: t.walletId || null, paid: numOrNull(t.paid),
+      ...(t.createdAt ? { created_at: t.createdAt } : {}), // when it was logged, even if that was offline
     }),
     fromRow: (r) => ({
       id: r.id, item: r.item, qty: Number(r.qty), price: Number(r.price), category: r.category,
       store: r.store || '', date: r.date, brand: r.brand || '', productType: r.product_type || '',
+      walletId: r.wallet_id || null, paid: numUndef(r.paid), createdAt: r.created_at, createdBy: r.created_by || null,
     }),
   },
   shoppingList: {
@@ -62,24 +68,76 @@ export const COLLECTIONS = {
       store: r.store || '', checked: r.checked,
     }),
   },
+  wallets: {
+    table: 'wallets', cacheKey: 'pb-wallets',
+    toRow: (w, h) => ({
+      id: String(w.id), household_id: h, name: cut(w.name, 60) || 'Wallet', currency: cur(w.currency), opening: num(w.opening), opened_at: w.openedAt, sort: num(w.sort),
+    }),
+    fromRow: (r) => ({ id: r.id, name: r.name, currency: r.currency, opening: Number(r.opening), openedAt: r.opened_at, sort: r.sort }),
+  },
+  pots: {
+    table: 'pots', cacheKey: 'pb-pots',
+    toRow: (p, h) => ({
+      id: String(p.id), household_id: h, kind: p.kind || 'own', type: ['stock', 'due', 'plain'].includes(p.type) ? p.type : 'plain', name: cut(p.name, 40) || 'Pot',
+      plan: num(p.plan), opening: num(p.opening), opened_at: p.openedAt, categories: p.categories || [], butler_name: strOrNull(p.butlerName), sort: num(p.sort),
+    }),
+    fromRow: (r) => ({
+      id: r.id, kind: r.kind, type: r.type, name: r.name, plan: Number(r.plan), opening: Number(r.opening), openedAt: r.opened_at,
+      categories: Array.isArray(r.categories) ? r.categories : [], butlerName: r.butler_name || '', sort: r.sort,
+    }),
+  },
+  entries: {
+    table: 'entries', cacheKey: 'pb-entries',
+    toRow: (e, h) => ({
+      id: String(e.id), household_id: h, kind: e.kind, title: cut(e.title, 120), amount: num(e.amount), currency: cur(e.currency), base: num(e.base),
+      wallet_id: e.walletId || null, to_wallet_id: e.toWalletId || null, to_amount: numOrNull(e.toAmount), pot_id: e.potId || null, to_pot_id: e.toPotId || null,
+      category: strOrNull(e.category), store: strOrNull(e.store), one_off: !!e.oneOff, bill_id: e.billId || null, source: e.source || 'typed',
+      date: dateOrNull(e.date) || today(), logged_at: e.loggedAt,
+    }),
+    fromRow: (r) => ({
+      id: r.id, kind: r.kind, title: r.title, amount: Number(r.amount), currency: r.currency, base: Number(r.base),
+      walletId: r.wallet_id, toWalletId: r.to_wallet_id, toAmount: r.to_amount === null ? null : Number(r.to_amount), potId: r.pot_id, toPotId: r.to_pot_id,
+      category: r.category || '', store: r.store || '', oneOff: r.one_off, billId: r.bill_id, source: r.source, date: r.date, loggedAt: r.logged_at, createdBy: r.created_by || null,
+    }),
+  },
+  bills: {
+    table: 'bills', cacheKey: 'pb-bills',
+    toRow: (b, h) => ({
+      id: String(b.id), household_id: h, name: cut(b.name, 80) || 'Bill', amount: num(b.amount), pot_id: b.potId || null, category: strOrNull(b.category),
+      due: dateOrNull(b.due) || today(), day: Math.min(31, Math.max(1, num(b.day, 1))), repeats: ['once', 'month', 'year'].includes(b.repeats) ? b.repeats : 'month',
+    }),
+    fromRow: (r) => ({ id: r.id, name: r.name, amount: Number(r.amount), potId: r.pot_id, category: r.category || '', due: r.due, day: r.day, repeats: r.repeats }),
+  },
 }
 const KEYS = Object.keys(COLLECTIONS)
 
 /* ---------------- local cache ---------------- */
-const LS = {
-  get: (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d } catch { return d } },
-  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* storage full or blocked */ } },
-  del: (k) => { try { localStorage.removeItem(k) } catch { /* ignore */ } },
-}
+// Each person can have two accounts: the shared household and a private personal one.
+// The personal account's copy on this phone sits under its own keys, so switching between
+// them never mixes data and never drops an edit that is still waiting to upload.
+const ACCOUNT_KEY = 'pb-account'
+const readAccount = () => { try { return localStorage.getItem(ACCOUNT_KEY) === 'personal' ? 'personal' : 'household' } catch { return 'household' } }
+let account = readAccount()
+const nameFor = (acc, k) => (acc === 'personal' ? `me:${k}` : k)
+const box = (acc) => ({
+  get: (k, d) => { try { const v = localStorage.getItem(nameFor(acc(), k)); return v ? JSON.parse(v) : d } catch { return d } },
+  set: (k, v) => { try { localStorage.setItem(nameFor(acc(), k), JSON.stringify(v)) } catch { /* storage full or blocked */ } },
+  del: (k) => { try { localStorage.removeItem(nameFor(acc(), k)) } catch { /* ignore */ } },
+})
+const LS = box(() => account)
+const otherAccount = () => (account === 'personal' ? 'household' : 'personal')
+const LS2 = box(otherAccount)
+const OPEN_FN = { household: 'ensure_household', personal: 'ensure_personal' }
 const LINK_KEY = 'pb-linked-household'
 const QUEUE_KEY = 'pb-sync-queue'
 const PROFILE_KEY = 'pb-profile'
 const BUDGETS_KEY = 'pb-budgets'
 const LEARNING_KEY = 'pb-learning'
 const SNAP_KEY = 'pb-last-synced'
+const SETTINGS_KEY = 'pb-settings'
 // Bump when the shape of synced rows changes, so an app update re-reads the account
 // before trusting this phone's saved snapshot (prevents stale overwrites after updates).
-const SNAP_V = 3
+const SNAP_V = 4
 
 const withIds = (list) => (Array.isArray(list) ? list : []).map((x) => (x && x.id ? x : { ...x, id: uid() }))
 
@@ -88,9 +146,8 @@ export function readLocalData() {
     profile: LS.get(PROFILE_KEY, null),
     budgets: LS.get(BUDGETS_KEY, {}),
     learning: LS.get(LEARNING_KEY, {}),
-    inventory: withIds(LS.get('pb-inventory', [])),
-    transactions: withIds(LS.get('pb-transactions', [])),
-    shoppingList: withIds(LS.get('pb-shopping-list', [])),
+    settings: LS.get(SETTINGS_KEY, undefined),
+    ...Object.fromEntries(KEYS.map((k) => [k, withIds(LS.get(COLLECTIONS[k].cacheKey, []))])),
   }
 }
 const hasData = (d) => !!(d.inventory.length || d.transactions.length || d.shoppingList.length || d.profile?.onboarded)
@@ -99,11 +156,16 @@ function writeCache(data) {
   LS.set(PROFILE_KEY, data.profile)
   LS.set(BUDGETS_KEY, data.budgets)
   LS.set(LEARNING_KEY, data.learning || {})
+  if (data.settings !== undefined) LS.set(SETTINGS_KEY, data.settings)
   KEYS.forEach((k) => LS.set(COLLECTIONS[k].cacheKey, data[k]))
 }
-export function clearLocalData() {
-  [PROFILE_KEY, BUDGETS_KEY, LEARNING_KEY, LINK_KEY, QUEUE_KEY, SNAP_KEY, ...KEYS.map((k) => COLLECTIONS[k].cacheKey)].forEach(LS.del)
-  ;['pb-chat-current', 'pb-chat-cache', 'pb-memories', 'pb-classified'].forEach(LS.del)
+// Conversations and memories on this phone belong to one account at a time
+const clearButler = () => ['pb-chat-current', 'pb-chat-cache', 'pb-memories'].forEach((k) => { try { localStorage.removeItem(k) } catch { /* ignore */ } })
+const ALL_KEYS = [PROFILE_KEY, BUDGETS_KEY, LEARNING_KEY, LINK_KEY, QUEUE_KEY, SNAP_KEY, SETTINGS_KEY, ...KEYS.map((k) => COLLECTIONS[k].cacheKey), 'pb-classified']
+export function clearLocalData({ everything = false } = {}) {
+  ALL_KEYS.forEach(LS.del)
+  if (everything) { ALL_KEYS.forEach(LS2.del); account = 'household'; try { localStorage.removeItem(ACCOUNT_KEY) } catch { /* ignore */ } }
+  clearButler()
   try { sessionStorage.removeItem('pb-butler-chat') } catch { /* ignore */ }
 }
 
@@ -120,13 +182,17 @@ async function fetchAll(table, hid) {
   return rows
 }
 
-async function loadCloud(hid) {
-  const [{ data: hh, error }, ...lists] = await Promise.all([
+const settingsFrom = (r) => (r ? { setupAt: r.setup_at, main: r.main_currency, remindDays: r.remind_days } : null)
+const settingsRow = (s, hid, userId) => ({ household_id: hid, user_id: userId, setup_at: s.setupAt || null, main_currency: cur(s.main), remind_days: num(s.remindDays, 3) })
+
+async function loadCloud(hid, userId) {
+  const [{ data: hh, error }, { data: mine, error: e2 }, ...lists] = await Promise.all([
     supabase.from('households').select('profile,budgets,learning').eq('id', hid).single(),
+    supabase.from('member_settings').select('*').eq('household_id', hid).eq('user_id', userId).maybeSingle(),
     ...KEYS.map((k) => fetchAll(COLLECTIONS[k].table, hid)),
   ])
-  if (error) throw error
-  const out = { profile: hh.profile && Object.keys(hh.profile).length ? hh.profile : null, budgets: hh.budgets || {}, learning: hh.learning || {} }
+  if (error || e2) throw error || e2
+  const out = { settings: settingsFrom(mine), profile: hh.profile && Object.keys(hh.profile).length ? hh.profile : null, budgets: hh.budgets || {}, learning: hh.learning || {} }
   KEYS.forEach((k, i) => { out[k] = lists[i].map(COLLECTIONS[k].fromRow) })
   return out
 }
@@ -151,7 +217,49 @@ async function uploadAll(hid, data) {
 
 const snapshotOf = (k, list, hid) => new Map(list.map((x) => [String(x.id), JSON.stringify(COLLECTIONS[k].toRow(x, hid))]))
 
-const EMPTY = { profile: null, budgets: {}, learning: {}, inventory: [], transactions: [], shoppingList: [] }
+// settings: undefined = not known yet, null = this person hasn't set this account up
+const EMPTY = { settings: undefined, profile: null, budgets: {}, learning: {}, ...Object.fromEntries(KEYS.map((k) => [k, []])) }
+
+const writeSnap = (snap) => LS.set(SNAP_KEY, { _v: SNAP_V, ...Object.fromEntries(KEYS.map((k) => [k, Object.fromEntries(snap[k] || [])])) })
+
+/* ---------------- uploading queued edits ---------------- */
+// Sends what's in `q` and removes each edit once the account has it. Returns true if all went through.
+async function push(q, hid) {
+  let ok = true
+  const groups = {}
+  // Rows saved by different app versions can have different columns; mixing them in one request
+  // would blank the missing ones, so each shape goes on its own.
+  Object.entries(q).forEach(([key, op]) => { (groups[`${op.t}|${op.op}|${op.row ? Object.keys(op.row).sort().join() : ''}`] ||= []).push([key, op]) })
+  for (const [g, items] of Object.entries(groups)) {
+    const [table, kind] = g.split('|')
+    let res
+    if (kind === 'upsert') res = await supabase.from(table).upsert(items.map(([, o]) => o.row))
+    else if (kind === 'delete') res = await supabase.from(table).delete().in('id', items.map(([, o]) => o.id))
+    else if (kind === 'update') res = await supabase.from('households').update(Object.assign({}, ...items.map(([, o]) => o.patch))).eq('id', hid)
+    if (res?.error) {
+      ok = false
+      // Only a row that breaks a rule for good (wrong value, or not allowed) is ever given up on.
+      // Anything else, like a database that isn't updated yet, waits in the queue.
+      const refused = /^(22|23|42501)/.test(res.error.code || '') && res.status < 500
+      items.forEach(([key, o]) => {
+        if (q[key] !== o) return
+        o.tries = (o.tries || 0) + 1
+        if (refused && o.tries >= 3) delete q[key]
+      })
+    } else {
+      items.forEach(([key, o]) => { if (q[key] === o) delete q[key] }) // keep newer edits made meanwhile
+    }
+  }
+  return ok
+}
+// Edits left behind in the account that isn't open right now
+async function pushOther() {
+  const q = LS2.get(QUEUE_KEY, {}), hid = LS2.get(LINK_KEY, null)
+  if (!hid || !Object.keys(q).length) return
+  const acc = account
+  try { await push(q, hid) } catch { /* next time */ }
+  if (acc === account) LS2.set(QUEUE_KEY, q)
+}
 
 /* ---------------- the hook ---------------- */
 // phase: 'loading' | 'signedOut' | 'syncing' | 'link' | 'ready' | 'error'
@@ -166,9 +274,11 @@ export function useHouseholdStore() {
   const hidRef = useRef(null)
   const snap = useRef({})
   const queue = useRef(LS.get(QUEUE_KEY, {})) // key -> { t, op, id?, row?, patch?, tries }
-  const flushing = useRef(false)
+  const flushing = useRef(null) // the upload in progress, if any
   const flushTimer = useRef(null)
   const editVersion = useRef(0)
+  const userRef = useRef(null)
+  const [acc, setAcc] = useState(account)
   const dataRef = useRef(data)
   dataRef.current = data
 
@@ -183,46 +293,24 @@ export function useHouseholdStore() {
   }, [])
 
   /* ----- flushing ----- */
-  const flush = useCallback(async () => {
-    const hid = hidRef.current
-    if (!hid || flushing.current) return
-    const entries = Object.entries(queue.current)
-    if (!entries.length) { setSync((s) => ({ ...s, state: 'synced', pending: 0 })); return }
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) { setSync((s) => ({ ...s, state: 'offline' })); return }
-    flushing.current = true
-    setSync((s) => ({ ...s, state: 'syncing' }))
-    let failed = false
-    try {
-      const groups = {}
-      entries.forEach(([key, op]) => { (groups[`${op.t}|${op.op}`] ||= []).push([key, op]) })
-      for (const [g, items] of Object.entries(groups)) {
-        const [table, kind] = g.split('|')
-        let res
-        if (kind === 'upsert') res = await supabase.from(table).upsert(items.map(([, o]) => o.row))
-        else if (kind === 'delete') res = await supabase.from(table).delete().in('id', items.map(([, o]) => o.id))
-        else if (kind === 'update') res = await supabase.from('households').update(Object.assign({}, ...items.map(([, o]) => o.patch))).eq('id', hid)
-        if (res?.error) {
-          failed = true
-          const transient = !res.error.code || /^(PGRST30|08|57|53)/.test(res.error.code) || res.status >= 500 || res.status === 0
-          items.forEach(([key, o]) => {
-            if (queue.current[key] !== o) return
-            o.tries = (o.tries || 0) + 1
-            if (!transient && o.tries >= 3) delete queue.current[key] // give up on rows the server keeps rejecting
-          })
-        } else {
-          items.forEach(([key, o]) => { if (queue.current[key] === o) delete queue.current[key] }) // keep newer edits made mid-flush
-        }
-      }
-    } catch {
-      failed = true
-    } finally {
-      flushing.current = false
+  const flush = useCallback(() => {
+    if (flushing.current) return flushing.current
+    const run = (async () => {
+      const hid = hidRef.current, q = queue.current
+      if (!hid) return
+      if (!Object.keys(q).length) { setSync((s) => ({ ...s, state: 'synced', pending: 0 })); return }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) { setSync((s) => ({ ...s, state: 'offline' })); return }
+      setSync((s) => ({ ...s, state: 'syncing' }))
+      let ok = false
+      try { ok = await push(q, hid) } catch { /* offline or interrupted */ }
       persistQueue()
-      const left = Object.keys(queue.current).length
-      setSync((s) => ({ state: failed ? (navigator.onLine === false ? 'offline' : 'error') : left ? 'syncing' : 'synced', pending: left, lastSynced: failed ? s.lastSynced : new Date() }))
-      if (left && !failed) setTimeout(() => flush(), 50)
-    }
-  }, [])
+      const left = Object.keys(q).length
+      setSync((s) => ({ state: !ok ? (navigator.onLine === false ? 'offline' : 'error') : left ? 'syncing' : 'synced', pending: left, lastSynced: ok ? new Date() : s.lastSynced }))
+      if (left && ok) setTimeout(() => flush(), 50)
+    })().finally(() => { flushing.current = null })
+    flushing.current = run
+    return run
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const scheduleFlush = useCallback(() => {
     clearTimeout(flushTimer.current)
@@ -230,9 +318,9 @@ export function useHouseholdStore() {
   }, [flush])
 
   useEffect(() => {
-    const onOnline = () => flush()
+    const onOnline = () => { flush(); pushOther() }
     window.addEventListener('online', onOnline)
-    const iv = setInterval(() => { if (Object.keys(queue.current).length) flush() }, 30000)
+    const iv = setInterval(() => { if (Object.keys(queue.current).length) flush(); pushOther() }, 30000)
     return () => { window.removeEventListener('online', onOnline); clearInterval(iv) }
   }, [flush])
 
@@ -240,10 +328,11 @@ export function useHouseholdStore() {
   const applyData = useCallback((d, { fromCloud } = {}) => {
     const hid = hidRef.current
     const next = {
-      profile: d.profile || null, budgets: d.budgets || {}, learning: d.learning || {},
-      inventory: withIds(d.inventory), transactions: withIds(d.transactions), shoppingList: withIds(d.shoppingList),
+      settings: d.settings, profile: d.profile || null, budgets: d.budgets || {}, learning: d.learning || {},
+      ...Object.fromEntries(KEYS.map((k) => [k, withIds(d[k])])),
     }
     if (fromCloud) KEYS.forEach((k) => { snap.current[k] = snapshotOf(k, next[k], hid) })
+    dataRef.current = next
     setData(next)
     writeCache(next)
   }, [])
@@ -254,7 +343,8 @@ export function useHouseholdStore() {
     if (Object.keys(queue.current).length) { await flush(); if (Object.keys(queue.current).length) return }
     const v = editVersion.current
     try {
-      const cloud = await loadCloud(hid)
+      const cloud = await loadCloud(hid, userRef.current)
+      if (hidRef.current !== hid) return
       if (editVersion.current !== v || Object.keys(queue.current).length) return // a local edit happened meanwhile
       applyData(cloud, { fromCloud: true })
       setSync((s) => ({ ...s, state: 'synced', lastSynced: new Date() }))
@@ -277,6 +367,7 @@ export function useHouseholdStore() {
     if (!session) { setPhase('signedOut'); booted.current = null; return }
     if (booted.current === session.user.id) return
     booted.current = session.user.id
+    userRef.current = session.user.id
     ;(async () => {
       const linked = LS.get(LINK_KEY, null)
       const local = readLocalData()
@@ -295,19 +386,19 @@ export function useHouseholdStore() {
         setPhase('syncing')
       }
       try {
-        const { data: hid, error: e1 } = await supabase.rpc('ensure_household')
+        const { data: hid, error: e1 } = await supabase.rpc(OPEN_FN[account])
         if (e1) throw e1
-        if (linked && linked !== hid) { clearLocalData(); queue.current = {}; persistQueue() }
+        if (linked && linked !== hid) { await push(queue.current, linked).catch(() => {}); clearLocalData(); queue.current = {}; persistQueue() }
         hidRef.current = hid
         if (linked === hid) { await flush(); await refresh(); setPhase('ready'); return }
 
-        const cloud = await loadCloud(hid)
+        const cloud = await loadCloud(hid, session.user.id)
         const cloudEmpty = !hasData(cloud)
         if (hasData(local) && !linked) {
           if (cloudEmpty) {
             await uploadAll(hid, local)
             LS.set(LINK_KEY, hid)
-            applyData(local, { fromCloud: true })
+            applyData({ ...local, settings: cloud.settings }, { fromCloud: true })
           } else {
             applyData(cloud, { fromCloud: true })
             LS.set(LINK_KEY, hid)
@@ -331,12 +422,7 @@ export function useHouseholdStore() {
   }, [session, applyData, flush, refresh])
 
   // Remember the cloud snapshot so a cold start offline still diffs correctly
-  useEffect(() => {
-    if (phase !== 'ready') return
-    const obj = { _v: SNAP_V }
-    KEYS.forEach((k) => { obj[k] = Object.fromEntries(snap.current[k] || []) })
-    LS.set(SNAP_KEY, obj)
-  }, [sync.lastSynced, phase])
+  useEffect(() => { if (phase === 'ready') writeSnap(snap.current) }, [sync.lastSynced, phase])
 
   /* ----- saving ----- */
   const saveCollection = useCallback((key) => (list) => {
@@ -344,7 +430,8 @@ export function useHouseholdStore() {
     const cfg = COLLECTIONS[key]
     const items = withIds(list)
     editVersion.current++
-    setData((d) => ({ ...d, [key]: items }))
+    dataRef.current = { ...dataRef.current, [key]: items }
+    setData(dataRef.current)
     LS.set(cfg.cacheKey, items)
     if (!hid) return
     const prev = snap.current[key] || new Map()
@@ -362,7 +449,8 @@ export function useHouseholdStore() {
 
   const saveHouseholdField = useCallback((field, cacheKey) => (value) => {
     editVersion.current++
-    setData((d) => ({ ...d, [field]: value }))
+    dataRef.current = { ...dataRef.current, [field]: value }
+    setData(dataRef.current)
     LS.set(cacheKey, value)
     if (!hidRef.current) return
     queue.current[`households:${field}`] = { t: 'households', op: 'update', patch: { [field]: value } }
@@ -370,7 +458,43 @@ export function useHouseholdStore() {
     scheduleFlush()
   }, [scheduleFlush])
 
+  const saveSettings = useCallback((patch) => {
+    editVersion.current++
+    const next = { setupAt: null, main: 'GHS', remindDays: 3, ...(dataRef.current.settings || {}), ...patch }
+    dataRef.current = { ...dataRef.current, settings: next }
+    setData(dataRef.current)
+    LS.set(SETTINGS_KEY, next)
+    if (!hidRef.current || !userRef.current) return
+    queue.current['member_settings:me'] = { t: 'member_settings', op: 'upsert', row: settingsRow(next, hidRef.current, userRef.current) }
+    persistQueue()
+    scheduleFlush()
+  }, [scheduleFlush]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const update = useCallback((key, fn) => saveCollection(key)(fn(dataRef.current[key])), [saveCollection])
+
+  // Runs a change and returns a way to undo exactly that change, without touching anything
+  // else that was added (here or by someone else) in the meantime.
+  const track = useCallback((change) => {
+    const hid = hidRef.current, was = dataRef.current
+    change()
+    const now = dataRef.current, undo = KEYS.map((key) => {
+      if (was[key] === now[key]) return null
+      const a = snapshotOf(key, was[key], hid), b = snapshotOf(key, now[key], hid)
+      return { key, added: now[key].filter((x) => !a.has(String(x.id))).map((x) => x.id), before: was[key].filter((x) => a.get(String(x.id)) !== b.get(String(x.id))) }
+    }).filter(Boolean)
+    return () => {
+      if (hidRef.current !== hid) return
+      undo.forEach(({ key, added, before }) => update(key, (list) => {
+        const gone = new Set(added), back = new Map(before.map((x) => [x.id, x]))
+        const kept = list.filter((x) => !gone.has(x.id)).map((x) => { const o = back.get(x.id); back.delete(x.id); return o || x })
+        return [...back.values(), ...kept]
+      }))
+      if (now.profile !== was.profile) saveHouseholdField('profile', PROFILE_KEY)(was.profile)
+    }
+  }, [update, saveHouseholdField])
+
   const actions = {
+    saveSettings, update, track, saveList: (key, list) => saveCollection(key)(list),
     saveProfile: saveHouseholdField('profile', PROFILE_KEY),
     saveBudgets: saveHouseholdField('budgets', BUDGETS_KEY),
     saveLearning: saveHouseholdField('learning', LEARNING_KEY),
@@ -386,7 +510,7 @@ export function useHouseholdStore() {
     if (merge && local) {
       const cur = dataRef.current
       const mergeList = (a, b) => { const ids = new Set(a.map((x) => String(x.id))); return [...a, ...b.filter((x) => !ids.has(String(x.id)))] }
-      KEYS.forEach((k) => actions[{ inventory: 'saveInv', transactions: 'saveTx', shoppingList: 'saveSL' }[k]](mergeList(cur[k], local[k])))
+      ['inventory', 'transactions', 'shoppingList'].forEach((k) => actions[{ inventory: 'saveInv', transactions: 'saveTx', shoppingList: 'saveSL' }[k]](mergeList(cur[k], local[k])))
       if (!cur.profile?.onboarded && local.profile) actions.saveProfile(local.profile)
       if (!Object.keys(cur.budgets || {}).length && local.budgets && Object.keys(local.budgets).length) actions.saveBudgets(local.budgets)
     }
@@ -395,8 +519,10 @@ export function useHouseholdStore() {
 
   const signOut = useCallback(async () => {
     await flush()
+    await pushOther()
     await supabase.auth.signOut().catch(() => {})
-    clearLocalData()
+    clearLocalData({ everything: true })
+    setAcc('household')
     queue.current = {}
     hidRef.current = null
     snap.current = {}
@@ -406,8 +532,10 @@ export function useHouseholdStore() {
 
   // After joining or leaving a household: save pending edits, forget this phone's copy
   // of the old household, and load the new active one from the account.
+  // Resolves to false, changing nothing, while there are edits that haven't reached the account.
+  const canSwitch = useCallback(async () => { await flush(); return !Object.keys(queue.current).length }, [flush])
   const switchHousehold = useCallback(async () => {
-    await flush()
+    if (!(await canSwitch())) return false
     clearLocalData()
     queue.current = {}
     persistQueue()
@@ -417,17 +545,53 @@ export function useHouseholdStore() {
     setPhase('syncing')
     booted.current = null
     setSession((s) => (s ? { ...s } : s))
-  }, [flush]) // eslint-disable-line react-hooks/exhaustive-deps
+    return true
+  }, [canSwitch]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Move between Household and Personal. Edits still waiting to upload stay in their own
+  // account's queue. The first time needs a connection; after that it opens from this phone.
+  const openAccount = useCallback(async (kind) => {
+    if (kind === account) return true
+    await flush()
+    const known = LS2.get(LINK_KEY, null), lastSnap = LS2.get(SNAP_KEY, null)
+    let hid = known, cloud = null
+    if (!known || lastSnap?._v !== SNAP_V) {
+      if (known) await pushOther()
+      const { data: h, error: e } = await supabase.rpc(OPEN_FN[kind])
+      if (e) throw e
+      hid = h
+      cloud = await loadCloud(hid, userRef.current)
+    }
+    editVersion.current++
+    clearTimeout(flushTimer.current)
+    writeSnap(snap.current)
+    account = kind
+    try { localStorage.setItem(ACCOUNT_KEY, kind) } catch { /* ignore */ }
+    clearButler()
+    hidRef.current = hid
+    queue.current = LS.get(QUEUE_KEY, {})
+    if (cloud) { LS.set(LINK_KEY, hid); applyData(cloud, { fromCloud: true }) } else {
+      KEYS.forEach((k) => { snap.current[k] = new Map(Object.entries(lastSnap[k] || {})) })
+      applyData(readLocalData())
+    }
+    setAcc(kind)
+    setSync({ state: cloud ? 'synced' : 'idle', pending: Object.keys(queue.current).length, lastSynced: cloud ? new Date() : null })
+    if (!cloud) refresh()
+    return true
+  }, [flush, applyData, refresh])
 
   const retry = useCallback(() => { setError(''); booted.current = null; setSession((s) => (s ? { ...s } : s)) }, [])
 
   return {
-    session, phase, error, sync, pendingLocal, retry, signOut, resolveLocal, refresh, switchHousehold,
+    session, phase, error, sync, pendingLocal, retry, signOut, resolveLocal, refresh, switchHousehold, canSwitch, openAccount, account: acc,
+    current: () => dataRef.current,
     householdId: hidRef.current,
+    settings: data.settings,
     profile: data.profile || null,
     budgets: data.budgets || {},
     learning: data.learning || {},
     inventory: data.inventory, transactions: data.transactions, shoppingList: data.shoppingList,
+    wallets: data.wallets, pots: data.pots, entries: data.entries, bills: data.bills,
     ...actions,
     defaultProfile: DEFAULT_PROFILE,
   }

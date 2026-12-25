@@ -118,7 +118,15 @@ function LineEditor({ line, onChange, onRemove }) {
   )
 }
 
-function ReceiptSheet({ onClose, addTransaction, profile, model, markProgress }) {
+// Which wallet a purchase came from; hidden while there's only one
+function PaidFrom({ money, value, onChange }) {
+  const list = money?.m.wallets || []
+  if (list.length < 2) return null
+  return <Field label="PAID FROM"><SelectInput value={value} onChange={onChange} options={list.map((w) => ({ value: w.id, label: w.currency === 'GHS' ? w.name : `${w.name}, ${w.currency}` }))} /></Field>
+}
+
+function ReceiptSheet({ onClose, addTransaction, profile, model, markProgress, money: cash }) {
+  const [walletId, setWalletId] = useState(cash?.m.wallets[0]?.id || '')
   // Tell Butler the types this household already uses, so new receipts land in the same groups
   const known = Object.values(model || {}).map((t) => t.type).slice(0, 60)
   const typeHint = known.length ? ` Prefer these existing types when they fit: ${known.join(', ')}.` : ''
@@ -168,7 +176,7 @@ Valid categories: ${CATEGORIES.join(', ')}. If unsure, use "Other".`,
 
   const valid = lines.filter((l) => String(l.item).trim())
   const total = valid.reduce((s, l) => s + (Number(l.price) || 0) * (Number(l.qty) || 1), 0)
-  const confirm = () => { if (!valid.length) return; addTransaction(valid, store, date); onClose() }
+  const confirm = () => { if (!valid.length) return; addTransaction(valid, store, date, { walletId }); onClose() }
   const rescan = () => { setStep('upload'); setLines([]); setEditing(null); setError('') }
 
   const inputs = (
@@ -235,6 +243,7 @@ Valid categories: ${CATEGORIES.join(', ')}. If unsure, use "Other".`,
         </Field>
         <Field label="DATE" style={{ flex: 1 }}><DateInput value={date} onChange={setDate} display={longDate(date)} /></Field>
       </div>
+      <PaidFrom money={cash} value={walletId} onChange={setWalletId} />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', gap: 8, padding: '0 12px' }}>
@@ -278,7 +287,8 @@ Valid categories: ${CATEGORIES.join(', ')}. If unsure, use "Other".`,
 }
 
 /* ================= M4 · Add items manually (23:7342) ================= */
-function ManualAddSheet({ onClose, addTransaction, profile, inventory, model }) {
+function ManualAddSheet({ onClose, addTransaction, profile, inventory, model, money: cash }) {
+  const [walletId, setWalletId] = useState(cash?.m.wallets[0]?.id || '')
   const blank = () => ({ id: uid(), item: '', qty: 1, price: '', category: 'Other', brand: '', productType: '' })
   const [store, setStore] = useState(profile?.stores?.[0] || '')
   const [date, setDate] = useState(today())
@@ -302,7 +312,7 @@ function ManualAddSheet({ onClose, addTransaction, profile, inventory, model }) 
   }))
   const valid = rows.filter((r) => String(r.item).trim())
   const total = valid.reduce((s, r) => s + (Number(r.price) || 0) * (Number(r.qty) || 1), 0)
-  const save = () => { if (!valid.length) return; addTransaction(valid, store, date); onClose() }
+  const save = () => { if (!valid.length) return; addTransaction(valid, store, date, { walletId }); onClose() }
 
   return (
     <Sheet onClose={onClose} label="Add items">
@@ -315,6 +325,7 @@ function ManualAddSheet({ onClose, addTransaction, profile, inventory, model }) 
         </Field>
         <Field label="DATE" style={{ flex: 1 }}><DateInput value={date} onChange={setDate} display={date === today() ? 'Today' : longDate(date)} /></Field>
       </div>
+      <PaidFrom money={cash} value={walletId} onChange={setWalletId} />
 
       <datalist id="pb-inv-names">{inventory.map((i) => <option key={i.id} value={i.name} />)}</datalist>
       <TypesList model={model} />
@@ -507,9 +518,9 @@ function ClearSheet({ onClose, openSheet, inventory, transactions, shoppingList,
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
   const options = [
     { key: 'inv', label: 'Inventory', meta: plural(inventory.length, 'item'), title: 'Clear inventory?', body: `This removes all ${plural(inventory.length, 'tracked item')}. Your transactions, budgets and household profile stay as they are.`, cta: `Clear ${plural(inventory.length, 'item')}`, run: () => saveInv([]) },
-    { key: 'tx', label: 'Transactions', meta: plural(transactions.length, 'purchase'), title: 'Clear transactions?', body: `This removes ${plural(transactions.length, 'logged purchase')} and the insights built from them. Inventory stays as it is.`, cta: `Clear ${plural(transactions.length, 'purchase')}`, run: () => saveTx([]) },
+    { key: 'tx', label: 'Transactions', meta: plural(transactions.length, 'purchase'), title: 'Clear transactions?', body: `This removes ${plural(transactions.length, 'logged purchase')} and the insights built from them. What they took from your wallets goes back. Inventory stays as it is.`, cta: `Clear ${plural(transactions.length, 'purchase')}`, run: () => saveTx([]) },
     { key: 'sl', label: 'Shopping list', meta: plural(shoppingList.length, 'item'), title: 'Clear shopping list?', body: `This empties your list of ${plural(shoppingList.length, 'item')}.`, cta: 'Clear list', run: () => saveSL([]) },
-    { key: 'all', label: 'Everything', meta: 'Start over', title: 'Clear everything?', body: 'This removes inventory, transactions, your shopping list, budgets and profile. You’ll set Butler up again from scratch.', cta: 'Clear everything', run: () => { saveInv([]); saveTx([]); saveSL([]); saveBudgets({}); saveProfile(DEFAULT_PROFILE) } },
+    { key: 'all', label: 'Everything', meta: 'Start over', title: 'Clear everything?', body: 'This removes inventory, purchases, your shopping list, budgets and profile. Your wallets, pots and bills stay.', cta: 'Clear everything', run: () => { saveInv([]); saveTx([]); saveSL([]); saveBudgets({}); saveProfile({ ...DEFAULT_PROFILE, onboarded: true }) } },
   ]
   return (
     <Sheet onClose={onClose} label="Clear data">

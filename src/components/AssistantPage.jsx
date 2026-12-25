@@ -7,9 +7,10 @@ import { Header, Barcode, Icon, reset } from './ui'
 import { callButler, textOf } from '../lib/ai'
 import { chatTitle, CHAT_CACHE } from '../lib/butlerData'
 import { prepareFile, startRecorder, transcribe, voiceNotesAvailable, fmtDuration, kindOf, MAX_VOICE_SECONDS } from '../lib/media'
-import { systemPrompt, TOOLS, runTool } from '../lib/butler'
+import { systemPrompt, toolsFor, runTool } from '../lib/butler'
 import { typeOf, typeKey, daysLeftLabel } from '../lib/learn'
 
+const MAIN_CHIPS = ['What is due this week?', 'How is this month going?', 'What can you do?']
 const CHIPS = ['What can you do?', 'What’s running low?', 'This month vs last', 'How do I share with my family?']
 
 // Minimal formatting for model replies: paragraphs, line breaks, **bold**
@@ -205,9 +206,16 @@ export default function AssistantPage(props) {
     monthTx.forEach((t) => { const c = t.category || 'Other'; m[c] = (m[c] || 0) + lineTotal(t) })
     return Object.entries(m).sort((a, b) => b[1] - a[1])
   }, [monthTx])
-  const [top1, top2] = cats
+  // From the main bar Butler talks about all the money; inside House supplies, about shopping
+  const all = props.money, whole = !header.back
+  const byPot = whole ? all.m.pots.filter((p) => p.spent > 0).map((p) => [p.name, p.spent]).sort((a, b) => b[1] - a[1]) : []
+  const [top1, top2] = whole ? byPot : cats
+  const lack = whole && all.m.bills.find((b) => b.short > 0 && b.n <= 30)
 
-  const introText = `${greeting()}${firstName ? `, ${firstName}` : ''}. You've spent GHS ${money(spent)} this month${budget ? ` — ${((spent / budget) * 100).toFixed(1)}% of budget` : ''}.${top1 ? ` ${top1[0]} lead${top1[0].endsWith('s') ? '' : 's'}.` : ' Nothing logged yet.'} Ask me anything, or tell me what to add.`
+  const hello = `${greeting()}${firstName ? `, ${firstName}` : ''}.`
+  const introText = whole
+    ? `${hello} ${all.m.spent ? `You spent ${all.f.money(all.m.spent)} this month${top1 ? `, most of it from ${top1[0]}` : ''}.` : 'Nothing spent this month yet.'}${lack ? ` ${all.m.pot(lack.potId).name} is ${all.f.money(lack.short)} short for ${lack.name}.` : ''} Ask me anything, or tell me what to add.`
+    : `${hello} You spent GHS ${money(spent)} on shopping this month${budget ? `, ${((spent / budget) * 100).toFixed(1)}% of the budget` : ''}.${top1 ? ` ${top1[0]} ${top1[0].endsWith('s') ? 'lead' : 'leads'}.` : ''} Ask me anything, or tell me what to add.`
 
   // Proactive nudge from the learning model: the most urgent type that isn't on the list yet
   const listTypes = new Set(shoppingList.filter((s) => !s.checked).map((s) => typeKey(typeOf({ name: s.name, productType: s.productType }))))
@@ -223,13 +231,13 @@ export default function AssistantPage(props) {
   const snapshot = () => {
     const p = latest.current
     const strip = (list) => list.map((i) => Object.fromEntries(Object.entries(i).filter(([k]) => !k.startsWith('_'))))
-    return { inventory: strip(p.inventory), transactions: p.transactions, shoppingList: p.shoppingList, profile: p.profile, learning: p.learning }
+    return { inventory: strip(p.inventory), transactions: p.transactions, shoppingList: p.shoppingList, profile: p.profile, learning: p.learning, entries: p.money.store.entries }
   }
   const undo = (undoId) => {
     const snap = undos.current[undoId]
     if (!snap) return
     const p = latest.current
-    p.saveInv(snap.inventory); p.saveTx(snap.transactions); p.saveSL(snap.shoppingList); p.saveProfile(snap.profile); p.saveLearning?.(snap.learning)
+    p.saveInv(snap.inventory); p.saveTx(snap.transactions); p.saveSL(snap.shoppingList); p.saveProfile(snap.profile); p.saveLearning?.(snap.learning); p.money.store.saveList('entries', snap.entries)
     delete undos.current[undoId]
     setFeed((f) => f.map((x) => (x.undoId === undoId ? { ...x, undone: true } : x)))
     setApi((m) => [...m, { role: 'user', content: '(I tapped Undo — your last changes were reverted.)' }, { role: 'assistant', content: 'Okay, I’ve put things back as they were.' }])
@@ -300,10 +308,10 @@ export default function AssistantPage(props) {
       for (let round = 0; round < 5; round++) {
         const p = latest.current
         const data = await callButler({
-          max_tokens: 1200, tools: TOOLS,
+          max_tokens: 1200, tools: toolsFor(p.money.account),
           system: systemPrompt({
             profile: p.profile, transactions: p.transactions, inventory: p.inventory, shoppingList: p.shoppingList, model: p.model, name: p.account?.name,
-            memories: p.butler?.memories, userId: p.butler?.userId, recentChats: p.recentChats,
+            memories: p.butler?.memories, userId: p.butler?.userId, recentChats: p.recentChats, money: p.money.m, account: p.money.account,
           }),
           messages: trimmed(sanitize(lighten(msgs))),
         })
@@ -429,7 +437,8 @@ export default function AssistantPage(props) {
   const share = top1 && top2 ? top1[1] / (top1[1] + top2[1]) : top1 ? 1 : 0
 
   return (
-    <div className="pb-chat" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100dvh - env(safe-area-inset-top, 0px))' }}>
+    // Tapping a button keeps the keyboard up, so nothing moves from under your finger
+    <div className="pb-chat" onMouseDown={(e) => { if (e.target.closest('button')) e.preventDefault() }} style={{ display: 'flex', flexDirection: 'column', height: 'calc(100dvh - env(safe-area-inset-top, 0px))' }}>
       <div className="pb-chat-top">
       <Header {...header} />
 
@@ -456,8 +465,8 @@ export default function AssistantPage(props) {
             <>
               <Barcode bars={80} fraction={share} on={C.amber} off={C.blush35} height={20} />
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <span style={mono(9, 400, { letterSpacing: 0.54, color: C.amber })}>{top1[0].toUpperCase()} {Math.round(top1[1])}</span>
-                {top2 && <span style={mono(9, 400, { letterSpacing: 0.54, color: C.blush80 })}>{top2[0].toUpperCase()} {Math.round(top2[1])}</span>}
+                <span style={mono(9, 400, { letterSpacing: 0.54, color: C.amber })}>{top1[0].toUpperCase()} {whole ? all.f.figure(top1[1]) : all.hide ? '' : Math.round(top1[1])}</span>
+                {top2 && <span style={mono(9, 400, { letterSpacing: 0.54, color: C.blush80 })}>{top2[0].toUpperCase()} {whole ? all.f.figure(top2[1]) : all.hide ? '' : Math.round(top2[1])}</span>}
               </div>
             </>
           )}
@@ -490,7 +499,7 @@ export default function AssistantPage(props) {
               <Icon name={m.undone ? 'refresh@16' : 'check@16'} />
               <span style={{ ...sans(13, 500, { color: C.ink, lineHeight: '18px', textDecoration: m.undone ? 'line-through' : 'none' }), flex: 1, minWidth: 0 }}>{m.text}</span>
               {!m.undone && undos.current[m.undoId] && feed.filter((x) => x.undoId === m.undoId).pop()?.id === m.id && (
-                <button onClick={() => undo(m.undoId)} style={{ ...reset, ...sans(13, 500, { color: C.ink, textDecoration: 'underline', textUnderlineOffset: 3 }), flexShrink: 0 }}>Undo</button>
+                <button onClick={() => undo(m.undoId)} style={{ ...reset, ...sans(13, 500, { color: C.ink }), flexShrink: 0 }}>Undo</button>
               )}
             </div>
           )
@@ -501,7 +510,7 @@ export default function AssistantPage(props) {
                 <span style={mono(9, 400, { letterSpacing: 0.54, color: C.ink80 })}>{m.forgotten ? 'FORGOTTEN' : `REMEMBERED · ${m.scope === 'personal' ? 'ONLY YOU' : 'HOUSEHOLD'}`}</span>
                 <span style={{ ...sans(13, 400, { color: C.ink, lineHeight: '18px', textDecoration: m.forgotten ? 'line-through' : 'none' }) }}>{m.text}</span>
               </div>
-              {!m.forgotten && <button onClick={() => forgetMemory(m)} style={{ ...reset, ...sans(13, 500, { color: C.ink, textDecoration: 'underline', textUnderlineOffset: 3 }), flexShrink: 0 }}>Forget</button>}
+              {!m.forgotten && <button onClick={() => forgetMemory(m)} style={{ ...reset, ...sans(13, 500, { color: C.ink }), flexShrink: 0 }}>Forget</button>}
             </div>
           )
           return <ButlerBubble key={m.id}><RichText text={m.text} color={m.kind === 'error' ? C.amber : C.blush} /></ButlerBubble>
@@ -515,7 +524,7 @@ export default function AssistantPage(props) {
         {/* Starter questions only on a fresh chat, and never while typing */}
         {!feed.some((m) => m.kind === 'user') && !input && (
           <div className="pb-noscroll pb-chat-chips" style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
-            {CHIPS.map((c) => (
+            {(whole ? MAIN_CHIPS : CHIPS).map((c) => (
               <button key={c} onClick={() => send(c)} style={{ ...reset, padding: '8px 12px', border: `1px solid ${C.ink22}`, flexShrink: 0 }}>
                 <span style={sans(12, 400, { color: C.ink75, whiteSpace: 'nowrap' })}>{c}</span>
               </button>

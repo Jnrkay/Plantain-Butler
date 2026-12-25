@@ -6,8 +6,8 @@ import { exportAllData } from '../lib/storage'
 import { Avatar, Icon, Overlay, reset } from './ui'
 
 // Pass `data` to export something other than what's currently on screen (e.g. pre-sign-in data)
-export const exportBackup = (data) => {
-  const payload = data ? { ...data, _exportedAt: new Date().toISOString(), _version: 1 } : exportAllData()
+export const exportBackup = (data, account) => {
+  const payload = data ? { ...data, _exportedAt: new Date().toISOString(), _version: 1 } : exportAllData(account)
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -41,7 +41,7 @@ const syncLabel = (sync) => {
   return 'Synced'
 }
 
-export default function OverflowMenu({ profile, openSheet, onClose, account, saveProfile, saveTx, saveInv, saveBudgets, saveSL, toggleDisplayCheck }) {
+export default function OverflowMenu({ profile, openSheet, onClose, account, saveProfile, saveTx, saveInv, saveBudgets, saveSL, money: cash, toggleDisplayCheck }) {
   const fileRef = useRef(null)
   const budget = monthlyBudget(profile)
 
@@ -59,6 +59,7 @@ export default function OverflowMenu({ profile, openSheet, onClose, account, sav
         if (Array.isArray(d.inventory)) saveInv(d.inventory)
         if (Array.isArray(d.transactions)) saveTx(d.transactions)
         if (Array.isArray(d.shoppingList)) saveSL(d.shoppingList)
+        for (const k of ['wallets', 'pots', 'entries', 'bills']) if (Array.isArray(d[k]) && d[k].length) cash.store.saveList(k, d[k])
         onClose()
       } catch (err) {
         alert(`That file isn't a Plantain Butler backup (${err.message}).`)

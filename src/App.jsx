@@ -1,15 +1,24 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
-import { DEFAULT_PROFILE } from './lib/constants'
 import { useHouseholdStore } from './lib/store'
 import { uid, today, monthKey } from './lib/utils'
 import { C, sans } from './lib/theme'
-import { initials as toInitials, lineTotal, sum, isLow, withQty } from './lib/derive'
+import { hideAmounts, initials as toInitials, lineTotal, monthlyBudget, sum, isLow, withQty } from './lib/derive'
 import { buildModel, annotate, typeOf, typeKey, ruleType, guessBrand, findItem, learnFromCount } from './lib/learn'
 import { classifyNames } from './lib/ai'
 import { useButlerData, CHAT_KEY } from './lib/butlerData'
-import { Icon, reset } from './components/ui'
+import { BASE, many, r2 } from './lib/money'
+import { MoneyCtx } from './money/ctx'
+import { useMoneyApp } from './money/app'
+import { Toast } from './money/parts'
+import { MainNav, PotNav } from './money/MainNav'
+import MoneySheets, { CurrencySheet } from './money/MoneySheets'
+import Home from './money/Home'
+import ComingUp from './money/ComingUp'
+import PotPage, { potTabs } from './money/PotPage'
+import { Search, Settings, Wallets } from './money/Pages'
+import Setup from './money/Setup'
+import './money/money.css'
 
-import Onboarding from './components/Onboarding'
 import Dashboard from './components/Dashboard'
 import InventoryPage from './components/InventoryPage'
 import TransactionsPage from './components/TransactionsPage'
@@ -38,52 +47,11 @@ const lowByType = (inventory) => {
   return [...seen.values()]
 }
 
-// Tab bar (23:5697) — labels and icons exactly as in Figma
-const TABS = [
-  { key: 'dashboard', icon: 'home', label: 'Home' },
-  { key: 'inventory', icon: 'box', label: 'Stock' },
-  { key: 'transactions', icon: 'receipt', label: 'Spend' },
-  { key: 'analytics', icon: 'chart', label: 'Insights' },
-  { key: 'shopping', icon: 'cart', label: 'List' },
-  { key: 'assistant', icon: 'chat', label: 'Butler' },
+// House supplies keeps its own screens; the pot's tab names map onto them
+const SUPPLY_TABS = [
+  ['dashboard', 'home', 'Home'], ['inventory', 'box', 'Stock'], ['transactions', 'receipt', 'Spend'],
+  ['analytics', 'chart', 'Insights'], ['shopping', 'cart', 'List'], ['assistant', 'chat', 'Butler'],
 ]
-
-// The amber pill grows out of the tab you tap; labels slide open rather than pop
-function TabBar({ page, setPage }) {
-  return (
-    <nav
-      className="pb-tabbar"
-      style={{
-        position: 'fixed', zIndex: 50, left: '50%', transform: 'translateX(-50%)',
-        bottom: 'max(20px, calc(env(safe-area-inset-bottom, 0px) - 6px))',
-        width: 'calc(min(100vw, 480px) - 40px)', height: 60, padding: 8,
-        background: C.ink, borderRadius: 32,
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      }}
-    >
-      {TABS.map((t) => {
-        const active = page === t.key
-        return (
-          <button key={t.key} aria-label={t.label} aria-current={active ? 'page' : undefined} onClick={() => setPage(t.key)}
-            style={{
-              ...reset, display: 'flex', alignItems: 'center', justifyContent: 'center', height: 44, flexShrink: 0, borderRadius: 22,
-              minWidth: 40, padding: active ? '0 16px 0 12px' : '0 10px', background: active ? C.amber : 'rgba(255,178,0,0)',
-              transition: 'background-color .25s ease, padding .3s var(--ease-out), scale .18s var(--ease-spring)',
-            }}>
-            <span style={{ display: 'flex', transition: 'transform .3s var(--ease-spring)', transform: active ? 'scale(1)' : 'scale(.95)' }}>
-              <Icon name={active ? `${t.icon}@18` : `${t.icon}@20`} color={active ? C.ink : C.cream} />
-            </span>
-            <span style={{
-              ...sans(13, 500, { color: C.ink, whiteSpace: 'nowrap' }), overflow: 'hidden', display: 'inline-block',
-              maxWidth: active ? 72 : 0, marginLeft: active ? 8 : 0, opacity: active ? 1 : 0,
-              transition: 'max-width .3s var(--ease-out), margin-left .3s var(--ease-out), opacity .2s ease .05s',
-            }}>{t.label}</span>
-          </button>
-        )
-      })}
-    </nav>
-  )
-}
 
 function Splash({ text, action, secondary }) {
   return (
@@ -98,18 +66,19 @@ function Splash({ text, action, secondary }) {
 }
 
 export default function App() {
-  const [page, setPageRaw] = useState('dashboard')
   const [sheet, setSheet] = useState(null) // { type, ...props }
   const [menuOpen, setMenuOpen] = useState(false)
+  const wentTo = useRef(null) // the account someone came from, so leaving a new account's setup goes back
   const [displayCheck, setDisplayCheck] = useState(false)
+  const [arrived, setArrived] = useState(false) // home settles in once, right after setup
   const store = useHouseholdStore()
-  const { profile, transactions, budgets, shoppingList, learning, saveProfile, saveTx, saveBudgets, saveSL, saveLearning } = store
+  const { profile, transactions, wallets, budgets, shoppingList, learning, saveProfile, saveTx, saveBudgets, saveSL, saveLearning } = store
   // Butler's learning model: per product type usage, estimates and status.
   // Screens get items with `_`-prefixed model fields; those are stripped before saving.
   const model = useMemo(() => buildModel(store.inventory, transactions, learning), [store.inventory, transactions, learning])
   const inventory = useMemo(() => annotate(store.inventory, model), [store.inventory, model])
   const saveInv = useCallback((list) => store.saveInv(list.map(clean)), [store.saveInv])
-  const myName = store.session?.user?.user_metadata?.name || profile?.name || ''
+  const myName = store.session?.user?.user_metadata?.name || (store.account === 'household' ? profile?.name : '') || ''
   // Butler's conversations (private to this person) and memories
   const butler = useButlerData(store.phase === 'ready' ? store.householdId : null, store.session?.user?.id)
   const [chatId, setChatIdRaw] = useState(() => { try { return JSON.parse(localStorage.getItem(CHAT_KEY)) } catch { return null } })
@@ -154,17 +123,9 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [store.phase, profile?.onboarded, store.inventory, transactions]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pageDir = useRef('up')
-  const setPage = useCallback((p) => {
-    setPageRaw((cur) => {
-      const a = TABS.findIndex((t) => t.key === cur), b = TABS.findIndex((t) => t.key === p)
-      pageDir.current = b > a ? 'r' : b < a ? 'l' : pageDir.current
-      return p
-    })
-    setMenuOpen(false); window.scrollTo(0, 0)
-  }, [])
-
-  const addTransaction = (items, shop, date) => {
+  // `walletId`: what it was paid from. `stock: false` logs the spending without adding to stock.
+  const addTransaction = (items, shop, date, { walletId, stock = true } = {}) => {
+    const wallet = wallets.find((w) => w.id === walletId) || [...wallets].sort((a, b) => a.sort - b.sort)[0], rate = money.rates[wallet?.currency] || 1
     let inv = store.inventory.map(clean)
     const newTx = items.map((it) => {
       const name = String(it.item).trim()
@@ -172,7 +133,9 @@ export default function App() {
         id: uid(), item: name, qty: Number(it.qty) || 1, price: Number(it.price) || 0, category: it.category || 'Other',
         store: shop || '', date: date || today(),
         brand: String(it.brand || '').trim(), productType: String(it.productType || '').trim(),
+        walletId: wallet?.id || null, createdAt: new Date().toISOString(),
       }
+      if (wallet && wallet.currency !== BASE) tx.paid = it.paid ?? r2((tx.price * tx.qty) / rate)
       // Borrow brand/type from the item we already track, else from the built-in list
       const known = findItem(inv, tx)
       if (known) { tx.brand ||= known.brand || ''; tx.productType ||= known.productType || '' }
@@ -185,7 +148,8 @@ export default function App() {
       }
       return tx
     })
-    saveTx([...newTx, ...transactions])
+    store.update('transactions', (l) => [...newTx, ...l])
+    if (!stock) return
 
     // Before restocking, bring each bought type down to what Butler estimates is left
     // (e.g. buying water because you ran out clears the old water that's been used up).
@@ -232,6 +196,13 @@ export default function App() {
     if (base?.key) saveLearning(learnFromCount(learning, base, total))
   }
 
+  // Deleting a purchase takes what it added back out of stock
+  const removePurchase = (t) => {
+    const hit = findItem(inventory, t), n = hit ? Math.min(Number(t.qty) || 1, Number(hit.qty) || 0) : 0
+    store.update('transactions', (l) => l.filter((x) => x.id !== t.id))
+    if (n) store.update('inventory', (l) => l.map((i) => (i.id === hit.id ? withQty(i, (Number(i.qty) || 0) - n) : i)))
+  }
+
   const addToShoppingList = (entries) => {
     const list = [...shoppingList]
     entries.forEach((e) => {
@@ -270,6 +241,8 @@ export default function App() {
     }
   }, [transactions, inventory])
 
+  const money = useMoneyApp({ store, addPurchase: (...a) => addTransaction(...a), removePurchase, name: myName })
+
   if (store.phase === 'loading' || store.phase === 'syncing') return <Splash text={store.phase === 'syncing' ? 'Loading your household…' : ''} />
   if (store.phase === 'signedOut') return <SignIn />
   if (store.phase === 'error') return <Splash text={store.error} action={{ label: 'Try again', onClick: store.retry }} secondary={{ label: 'Sign out', onClick: store.signOut }} />
@@ -277,46 +250,83 @@ export default function App() {
     return <LinkData local={store.pendingLocal} onMerge={() => store.resolveLocal(true)} onDiscard={() => store.resolveLocal(false)} />
   }
 
-  if (!profile?.onboarded) {
+  if (store.settings === undefined) {
+    return <Splash text="Connect to the internet once to finish the update. Everything you logged is safe." action={{ label: 'Try again', onClick: store.retry }} />
+  }
+
+  const { at, m } = money
+  hideAmounts(money.hide)
+  const overlays = (
+    <>
+      {money.sheet && <MoneySheets sheet={money.sheet} onClose={money.close} />}
+      {money.picker && <CurrencySheet value={money.picker.value} used={m.wallets.map((w) => w.currency)} onPick={money.picker.pick} onClose={money.closePicker} />}
+      <Toast toast={money.toast} onDone={money.clearToast} />
+    </>
+  )
+
+  if (!store.settings?.setupAt) {
+    const items = store.inventory.length, facts = {
+      logged: store.account === 'household' ? transactions.length : 0, budget: monthlyBudget(profile),
+      supplies: store.account !== 'household' ? '' : items ? many(items, 'item') : transactions.length ? many(transactions.length, 'purchase') : '',
+    }
     return (
-      <Onboarding profile={profile || DEFAULT_PROFILE} saveProfile={saveProfile} saveInv={saveInv} inventory={store.inventory}
-        account={{ switchHousehold: () => { setChatId(null); return store.switchHousehold() } }} onDone={(next) => { if (next) setSheet({ type: next }) }} />
+      <MoneyCtx.Provider value={money}>
+        <Setup knownName={myName} facts={facts} signOut={store.signOut} leave={wentTo.current ? () => { const back = wentTo.current; wentTo.current = null; store.openAccount(back).catch(() => money.say('Connect to the internet first')) } : null}
+          onDone={() => { wentTo.current = null; setArrived(true); setTimeout(() => setArrived(false), 900); money.go({ tab: 'home' }); money.say('All set') }} />
+        {overlays}
+      </MoneyCtx.Provider>
     )
   }
 
-  const openSheet = (type, props = {}) => { setMenuOpen(false); setSheet({ type, ...props }) }
   const closeSheet = () => setSheet(null)
-  const header = { initials: toInitials(myName), onMenu: () => setMenuOpen((o) => !o), menuOpen }
+  const openSheet = (type, props = {}) => { setMenuOpen(false); money.close(); setSheet({ type, ...props }) }
+  const supplies = m.supplies, inSupplies = !!supplies && at.pot === supplies.id, pot = at.pot && !inSupplies ? m.pot(at.pot) : null
+  const page = inSupplies ? (SUPPLY_TABS.some((t) => t[0] === at.potTab) ? at.potTab : 'dashboard') : null
+  // Screens and Butler ask for House supplies pages by name
+  const setPage = (p) => { setMenuOpen(false); setSheet(null); if (supplies && p !== 'assistant') money.openPot(supplies.id, p); else money.go({ tab: p === 'assistant' ? 'butler' : 'home' }) }
+  const header = inSupplies
+    ? { back: { label: supplies.name, onClick: money.back }, onMenu: () => setMenuOpen((o) => !o), menuOpen }
+    : { initials: toInitials(myName), onMenu: () => money.go({ page: 'settings' }) }
   const data = { profile, transactions, inventory, budgets, shoppingList }
-  const account = { email: store.session?.user?.email, name: myName, sync: store.sync, signOut: store.signOut, switchHousehold: () => { setChatId(null); return store.switchHousehold() } }
+  const account = { email: store.session?.user?.email, name: myName, sync: store.sync, signOut: store.signOut, canSwitch: store.canSwitch, switchHousehold: () => { setChatId(null); return store.switchHousehold() } }
+  const logPurchases = (items, shop, date, opts) => money.act(() => addTransaction(items, shop, date, opts), `${many(items.length, 'item')} logged`)
   const actions = {
     saveProfile, saveTx, saveInv, saveBudgets, saveSL, saveLearning, addTransaction, addToShoppingList, genShoppingList,
-    recordCount, markProgress, setPage, openSheet, account, model, learning,
+    recordCount, markProgress, setPage, openSheet, account, model, learning, money, removePurchase,
     butler, chatId, setChatId, recentChats, refreshChats, toggleDisplayCheck: () => setDisplayCheck((v) => !v),
   }
 
-  const pages = {
-    dashboard: <Dashboard {...data} {...derived} {...actions} header={header} />,
-    inventory: <InventoryPage {...data} {...actions} header={header} />,
-    transactions: <TransactionsPage {...data} {...actions} header={header} />,
-    analytics: <AnalyticsPage {...data} {...actions} header={header} />,
-    shopping: <ShoppingPage {...data} {...actions} header={header} />,
-    assistant: <AssistantPage {...data} {...derived} {...actions} header={header} />,
+  const shop = {
+    dashboard: () => <Dashboard {...data} {...derived} {...actions} header={header} />,
+    inventory: () => <InventoryPage {...data} {...actions} header={header} />,
+    transactions: () => <TransactionsPage {...data} {...actions} header={header} />,
+    analytics: () => <AnalyticsPage {...data} {...actions} header={header} />,
+    shopping: () => <ShoppingPage {...data} {...actions} header={header} />,
+    assistant: () => <AssistantPage {...data} {...derived} {...actions} header={header} />,
   }
+  const chat = page === 'assistant' || (!page && !pot && !at.page && at.tab === 'butler')
+  const potTab = pot && (potTabs(pot).some((t) => t[0] === at.potTab) ? at.potTab : 'home')
+  const key = page ? `s:${page}` : pot ? `p:${pot.id}:${potTab}` : at.page || at.tab
+  const Page = { settings: Settings, wallets: Wallets, search: Search }[at.page] || (at.tab === 'up' ? ComingUp : Home)
 
   return (
-    <div style={{ minHeight: '100dvh', background: C.cream, color: C.ink, display: 'flex', justifyContent: 'center' }}>
-      <main style={{ position: 'relative', width: '100%', maxWidth: 480, minHeight: '100dvh', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top, 0px)' }}>
-        <div key={page} className={`pb-page-${pageDir.current}`} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
-          {pages[page]}
-        </div>
-        {menuOpen && <OverflowMenu {...data} {...actions} onClose={() => setMenuOpen(false)} />}
-      </main>
-      <PullToRefresh onRefresh={store.refresh} disabled={page === 'assistant' || !!sheet || menuOpen} />
-      <UpdateBanner />
-      {displayCheck && <DisplayCheck onClose={() => setDisplayCheck(false)} />}
-      <TabBar page={page} setPage={setPage} />
-      {sheet && <Sheets sheet={sheet} onClose={closeSheet} {...data} {...actions} />}
-    </div>
+    <MoneyCtx.Provider value={{ ...money, openSheet, switchTo: (k) => { wentTo.current = store.account; return money.switchTo(k) } }}>
+      <div style={{ minHeight: '100dvh', background: C.cream, color: C.ink, display: 'flex', justifyContent: 'center' }}>
+        <main style={{ position: 'relative', width: '100%', maxWidth: 480, minHeight: '100dvh', display: 'flex', flexDirection: 'column', paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+          {page || chat
+            ? <div key={key} className="pb-page-up" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>{shop[chat ? 'assistant' : page]()}</div>
+            : <div key={`${store.account}:${key}`} className={`mb page ${arrived ? 'arrive' : 'in'}`}>{pot ? <PotPage p={pot} tab={potTab} cat={at.cat} /> : <Page />}</div>}
+          {menuOpen && <OverflowMenu {...data} {...actions} onClose={() => setMenuOpen(false)} />}
+        </main>
+        <PullToRefresh onRefresh={store.refresh} disabled={chat || !!sheet || !!money.sheet || !!money.picker || menuOpen} />
+        <UpdateBanner />
+        {displayCheck && <DisplayCheck onClose={() => setDisplayCheck(false)} />}
+        {inSupplies ? <PotNav name={supplies.name} tabs={SUPPLY_TABS} tab={page} onTab={(k) => money.openPot(supplies.id, k)} />
+          : pot ? <PotNav name={pot.name} tabs={potTabs(pot)} tab={potTab} onTab={(k) => money.go({ pot: pot.id, tab: k })} />
+            : <MainNav tab={at.tab} onTab={(tab) => money.go({ tab })} onAdd={() => money.open('money', { mode: 'out' })} />}
+        {sheet && <Sheets sheet={sheet} onClose={closeSheet} {...data} {...actions} addTransaction={logPurchases} />}
+        {overlays}
+      </div>
+    </MoneyCtx.Provider>
   )
 }

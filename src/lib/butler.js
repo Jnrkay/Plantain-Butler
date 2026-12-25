@@ -2,32 +2,54 @@
 // and the actions (tools) it can take on the household's data.
 import { today, uid } from './utils'
 import { CATEGORIES } from './constants'
-import { money, lineTotal, sum, txInMonth, shiftMonth, monthlyBudget, stockOf, STOCK } from './derive'
+import { exact as money, lineTotal, sum, txInMonth, shiftMonth, monthlyBudget, stockOf, STOCK } from './derive'
 import { typeOf, brandOf, typeKey, everyLabel, daysLeftLabel, ruleType, guessBrand } from './learn'
 import { monthKey } from './utils'
+import { newEntry } from './money'
 
 export const APP_GUIDE = `HOW PLANTAIN BUTLER WORKS (use this to answer "how do I…" questions; name the exact buttons):
-- Tabs (floating bar at the bottom): Home, Stock, Spend, Insights, List, Butler.
-- Home: total spent this month, budget left, counts of items tracked / low stock / transactions. The big amber "QUICK ADD" card (+) opens: "Scan a receipt", "Add items manually", "Add to shopping list". A "Getting started" checklist shows for new households.
-- Scan a receipt: Quick add → Scan a receipt → "Take photo" or "Choose from library". Butler reads every line (name, brand, product type, qty, price). Review, tap a row to fix it, then "Confirm". Stock and the shopping list update automatically.
-- Add items manually: Quick add → Add items manually (or Stock → "Add items"). Enter name, qty, price, optional brand and type. "Add another item" for more.
-- Stock tab: everything at home. Search, filter (sliders icon), category chips, "Low" chip. Tap an item to see Butler's estimate, change the count with − / +, set status (In stock / Running low / Out), see brands and prices, "Add to shopping list", "Edit item" (name, brand, product type, category, price) or "Delete".
-- Spend tab: purchases by month with category chips. "Log a purchase" adds one. Tap a purchase to delete it (its quantity comes back off stock).
-- Insights tab: spend vs budget pace chart, spend by category, "Running out soon" (Butler's estimates), "By product" (switch between Product types and Brands; tap one for usage, average price, cheapest brand), and price changes.
-- List tab: shopping list with an estimated total. The amber "AUTO-GENERATE" card builds the list from low stock. Tick items as they go in the cart. "Add to list" adds anything. Buying an item (receipt or manual) ticks it off automatically — even a different brand of the same product type.
-- Butler tab (this chat): ask anything about spending, stock, prices, or how to use the app. Butler can also make changes when asked (add to the list, log purchases, set counts, add stock, set the budget, open a screen). Every change shows an Undo button. The mic button dictates.
+- Bar at the bottom: Home, Coming up, Butler, and + on the right.
+- Two separate accounts: Household (shared) and Personal (private). Tap the name at the top left of Home to open Settings and switch between them.
+- Home: "Total balance" (tap it to see what was spent this month), the currency next to it, the eye icon to hide amounts, the magnifier to search. Below: Pots and Wallets (tap the word to switch), "Move", what is coming up, and money in and out over time.
+- Wallets are where money is held (bank, MTN MoMo, cash, Payoneer). Pots are what it is for. "Everything else" holds whatever is not in another pot. A card turns amber only when it needs attention: a bill is due soon or late, the pot is short for a bill, or it is overspent.
+- Log a payment: tap + , type it in "Quick entry" (like "fuel 200"), check the wallet and pot, Save. "Money in" adds income and can fill the pots with their monthly amounts. "Move" moves money between pots or between wallets. Each change shows Undo for a few seconds.
+- Fix or delete a payment: tap it (from Search, a wallet, or a pot's Spend tab).
+- Coming up: a calendar of bills. "Add" makes a bill (once, monthly or yearly). "Mark paid" logs the payment and moves the bill to its next date. "Top up" moves money into a pot that is short.
+- Open a pot to see its balance, bills, spending and insights. The dots at its top right open "Customise": name, monthly amount, type, categories, or merge into another pot. "New pot" and "New wallet" are the last cards on Home.
+- A wallet's balance is off: tap the wallet, "Edit", type the right balance, Save.
+- House supplies is the pot for groceries and things that run out. Open it from Home. Its tabs: Home, Stock, Spend, Insights, List, Butler.
+- Scan a receipt: + → "Scan receipt" (or House supplies → QUICK ADD → Scan a receipt). Butler reads every line. Check it, choose "Paid from", then "Confirm". Stock and the shopping list update.
+- Stock: everything at home. Tap an item to change the count with − / +, set its status, see brands and prices, "Add to shopping list", "Edit item" or "Delete".
+- List: the shopping list with an estimated total. "AUTO-GENERATE" builds it from low stock. Buying an item ticks it off, even a different brand of the same product type.
+- House supplies Insights: spend against budget, by category, "Running out soon", by product or brand, and price changes.
+- Butler (this chat): ask anything, or ask for changes: log a payment to any pot, log shopping, update stock, add to the list, set the budget, open a screen. Every change shows an Undo button.
 - Voice notes: tap the amber mic in the Butler chat, speak, then tap send (or × to cancel). Butler reads the transcript and replies. Up to 2 minutes.
 - Attachments: the paperclip in the Butler chat sends photos (receipts, shelves, fridge, products), short videos, audio clips or PDFs. Butler looks at photos and video frames and reads what's said in audio/video. Send a receipt photo and Butler can log it for you.
 - Chat history: the clock icon at the top of the Butler tab lists past conversations (private to each person) — tap one to reopen it, or the trash icon to delete it. The pen icon starts a new chat.
 - Butler's memory: Butler remembers lasting things you tell it (diet, favourite or avoided brands, shopping habits, who's at home). The bookmark icon on the Butler tab (or "What Butler remembers" in History) shows everything it remembers; each memory is either "Household" (shared with everyone in the household) or "Only you". You can add or delete memories there, or just tell Butler "forget that".
-- Menu (⋮ / avatar, top right): Household profile, Household & sharing, Budgets, My stores, Dietary preferences, Export backup, Import backup, Clear data…, Change password, Sign out. The menu also shows sync status.
-- Household & sharing: "Create invite code" makes a 6-letter code (works once, 7 days). The other person needs an account, signs in, opens Menu → Household & sharing, enters the code and taps Join. Everyone in a household sees the same stock, spending and list. Owners can remove people; members can leave and go back to their own household.
+- Settings (tap the name at the top left of Home): switch account, People (Invite), Wallets, Bill reminders, Save a backup, Change password, Sign out.
+- The dots at the top right of House supplies: Household profile, Household & sharing, Budgets, My stores, Dietary preferences, Export and Import backup, Clear data.
+- Invite someone: Settings → Invite → "Create invite code". It makes a 6-letter code that works once, for 7 days. The other person signs in and taps "Use a code" during setup, or Settings → Invite if they are already set up. Everyone in a household sees all of it. Nobody can see your Personal account.
 - How Butler learns: every item has a product type (e.g. "Water") and a brand (e.g. "Voltic"). Usage is tracked per type, so buying any brand restocks that type. After a type has been bought on two different days, Butler estimates how fast the household uses it, counts stock down over time (shown with ≈), predicts when it runs out and flags it as running low. Correcting a count (− / +, "That's right", or the status buttons) teaches Butler — the estimate adjusts.
 - Sync: data is saved to the account and works offline; changes upload when back online. Pull down from the top of any screen to sync now. A "new version" bar appears when the app updates — tap Refresh. Updates never erase data.
 - Install on iPhone: open in Safari → Share → Add to Home Screen.
 - Privacy: each household's data is only visible to its members.`
 
 // Snapshot of the household for the system prompt
+// Wallets, pots, bills and the latest payments, in cedis
+export function moneyContext(m, account) {
+  if (!m) return ''
+  const gh = (n) => `GHS ${money(n)}`
+  return `ACCOUNT: ${account === 'personal' ? 'Personal. Only this person can see it.' : 'Household, shared.'}
+Total balance: ${gh(m.total)}. This month: in ${gh(m.earned)}, out ${gh(m.spent)}.
+WALLETS: ${m.wallets.map((w) => `${w.name} ${w.currency} ${money(w.balance)}`).join('; ') || 'none'}
+POTS:
+${m.pots.map((p) => `${p.name}: ${gh(p.balance)} left, ${gh(p.spent)} spent this month${p.plan ? `, ${gh(p.plan)} planned each month` : ''}. Categories: ${(p.kind === 'supplies' ? CATEGORIES : p.categories).join(', ') || 'none'}`).join('\n') || 'none'}
+BILLS: ${m.bills.map((b) => `${b.name} ${b.amount ? gh(b.amount) : ''} due ${b.due} (${b.repeats === 'once' ? 'once' : `every ${b.repeats}`}, ${m.pot(b.potId)?.name || 'no pot'}${b.short ? `, pot is ${gh(b.short)} short` : ''})`).join('; ') || 'none'}
+LATEST PAYMENTS (all pots):
+${m.tx.slice(0, 25).map((t) => `${t.date} | ${t.in ? 'in' : 'out'} | ${t.title} | ${gh(t.base)} | ${t.in ? '-' : m.pot(t.potId)?.name || '-'}${t.category ? `, ${t.category}` : ''}`).join('\n') || 'none'}`
+}
+
 export function householdContext({ profile, transactions, inventory, shoppingList, model, name }) {
   const mk = monthKey(today())
   const monthTx = txInMonth(transactions, mk)
@@ -75,8 +97,11 @@ export function systemPrompt(ctx) {
 
 ${APP_GUIDE}
 
-HOUSEHOLD DATA:
-${householdContext(ctx)}
+MONEY:
+${moneyContext(ctx.money, ctx.account)}
+
+${ctx.account === 'personal' ? `Today: ${today()}. Talking to: ${ctx.name || 'the user'}. Write amounts as "GHS 12.50". Stock, shopping and receipts belong to the Household account, so ask them to switch to it for those.` : `HOUSE SUPPLIES:
+${householdContext(ctx)}`}
 
 WHAT YOU REMEMBER (from earlier conversations — use naturally, don't recite):
 ${memoryBlock(ctx.memories, ctx.userId)}
@@ -88,6 +113,7 @@ HOW TO RESPOND:
 - Use the tools whenever the user asks you to change something (add to list, log a purchase, update a count, add stock, set budget, open a screen). Don't claim you did something without calling the tool. After tools run, confirm in one short sentence — the app shows an Undo button.
 - If a request is ambiguous (e.g. which item, what price), ask one quick question instead of guessing. Prices are optional when logging; use the last known price if the user doesn't give one.
 - For "how do I…" questions, give the exact steps using the button names above. Offer to do it for them when a tool can.
+- For groceries and things kept at home use log_purchase. For anything else (fuel, bills, church, school, eating out) use log_payment with the right pot.
 - Base answers on the data above; if something isn't there, say so. Never invent purchases or prices.
 - MEMORY: when the user tells you something lasting about their household or themselves — diet or allergies they mention, brands they like or avoid, pack sizes they buy, when/where they shop, who lives there, goals like "spend less on drinks", how they like answers — call remember right away, in one short third-person sentence (e.g. "Prefers Voltic water in packs of 12"). Use scope "household" for facts about the home that everyone shares; "personal" for things about just this person or anything they'd likely keep private. Don't remember one-off requests, things already in the data above, or anything already remembered. If a remembered fact changes, forget the old id and remember the new one. If asked to forget something, call forget.
 - If the user refers to an earlier conversation ("what did we say about…"), use recall_conversations.
@@ -124,6 +150,19 @@ export const TOOLS = [
     },
   },
   {
+    name: 'log_payment',
+    description: 'Record money spent that is not household shopping: fuel, bills, school, church, eating out and so on. Takes it from a wallet and a pot.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'short name, e.g. Fuel' }, amount: { type: 'number', description: "in the wallet's own currency" },
+        pot: { type: 'string', description: 'name of the pot; leave out for Everything else' }, category: { type: 'string', description: 'one of that pot\'s categories, if one fits' },
+        wallet: { type: 'string', description: 'name of the wallet; leave out for the usual one' }, date: { type: 'string', description: 'YYYY-MM-DD, default today' },
+      },
+      required: ['title', 'amount'],
+    },
+  },
+  {
     name: 'set_stock_count',
     description: 'Set how many of an item are at home right now (a stock count). Also teaches Butler how fast the household uses it.',
     input_schema: { type: 'object', properties: { items: itemsArray({ name: { type: 'string' }, count: { type: 'number' } }, ['name', 'count']) }, required: ['items'] },
@@ -145,7 +184,7 @@ export const TOOLS = [
   {
     name: 'open_screen',
     description: 'Take the user to a screen in the app.',
-    input_schema: { type: 'object', properties: { screen: { type: 'string', enum: ['home', 'stock', 'spend', 'insights', 'list', 'scan_receipt', 'add_items', 'household_sharing', 'budgets'] } }, required: ['screen'] },
+    input_schema: { type: 'object', properties: { screen: { type: 'string', enum: ['home', 'coming_up', 'wallets', 'settings', 'stock', 'spend', 'insights', 'list', 'scan_receipt', 'add_items', 'household_sharing', 'budgets'] } }, required: ['screen'] },
   },
   {
     name: 'remember',
@@ -213,6 +252,16 @@ export async function runTool(name, input, app) {
       const total = items.reduce((s, x) => s + x.price * x.qty, 0)
       return { result: `Logged ${items.length} item(s), total GHS ${money(total)}.`, summary: `Logged ${items.map((x) => `${x.item} ×${x.qty}`).join(', ')} · GHS ${money(total)}`, mutated: true }
     }
+    case 'log_payment': {
+      const m = a.money?.m, amount = Number(input.amount), byName = (l, n) => (n ? l.find((x) => norm(x.name) === norm(n)) || l.find((x) => norm(x.name).includes(norm(n))) : null)
+      if (!m || !(amount > 0)) return { result: 'An amount above zero is needed.' }
+      const wallet = byName(m.wallets, input.wallet) || m.wallets[0], pot = byName(m.pots, input.pot) || m.other
+      if (!wallet) return { result: 'There is no wallet yet. Ask them to add one on Home, under Wallets.' }
+      if (pot?.kind === 'supplies') return { result: 'That is household shopping. Use log_purchase.' }
+      const category = (pot?.categories || []).find((c) => norm(c) === norm(input.category)) || '', date = /^\d{4}-\d{2}-\d{2}$/.test(input.date || '') ? input.date : today()
+      a.money.store.update('entries', (l) => [newEntry({ title: String(input.title).slice(0, 80), amount, currency: wallet.currency, base: Math.round(amount * a.money.rates[wallet.currency] * 100) / 100, walletId: wallet.id, potId: pot?.id || null, category, date, source: 'butler' }), ...l])
+      return { result: `Logged ${wallet.currency} ${money(amount)} from ${wallet.name}, pot ${pot?.name}.`, summary: `Logged ${input.title} · ${wallet.currency} ${money(amount)} from ${pot?.name || wallet.name}`, mutated: true }
+    }
     case 'set_stock_count': {
       const done = [], missing = []
       for (const x of input.items || []) {
@@ -254,9 +303,11 @@ export async function runTool(name, input, app) {
     }
     case 'open_screen': {
       const s = input.screen
-      const pages = { home: 'dashboard', stock: 'inventory', spend: 'transactions', insights: 'analytics', list: 'shopping' }
+      const pages = { stock: 'inventory', spend: 'transactions', insights: 'analytics', list: 'shopping' }
       const sheets = { scan_receipt: 'receipt', add_items: 'manual', household_sharing: 'household', budgets: 'budgets' }
-      if (pages[s]) a.setPage(pages[s])
+      const main = { home: { tab: 'home' }, coming_up: { tab: 'up' }, wallets: { page: 'wallets' }, settings: { page: 'settings' } }
+      if (main[s]) a.money.go(main[s])
+      else if (pages[s]) a.setPage(pages[s])
       else if (sheets[s]) a.openSheet(sheets[s])
       else return { result: 'Unknown screen.' }
       return { result: `Opened ${s}.`, navigated: true }
@@ -285,5 +336,9 @@ export async function runTool(name, input, app) {
       return { result: 'Unknown tool.' }
   }
 }
+
+// Stock and shopping live in the Household account only
+const ANYWHERE = ['log_payment', 'remember', 'forget', 'recall_conversations']
+export const toolsFor = (account) => (account === 'personal' ? TOOLS.filter((t) => ANYWHERE.includes(t.name)) : TOOLS)
 
 export { typeKey }

@@ -95,7 +95,7 @@ export default function ShoppingPage({ header, shoppingList, saveSL, genShopping
         )}
         {inCart > 0 && (
           <button onClick={() => saveSL(shoppingList.filter((s) => !s.checked))}
-            style={{ ...reset, alignSelf: 'flex-start', padding: '4px 0', ...sans(13, 500, { color: C.ink80, textDecoration: 'underline', textUnderlineOffset: 3 }) }}>
+            style={{ ...reset, alignSelf: 'flex-start', padding: '4px 0', ...sans(13, 500, { color: C.ink80 }) }}>
             Clear {inCart} ticked {inCart === 1 ? 'item' : 'items'}
           </button>
         )}

@@ -191,7 +191,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
             ) : (
               <button onClick={() => openSheet('budgets')} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'right' }}>
                 <span style={sans(13, 500, { color: C.ink })}>No budget set</span><br />
-                <span style={sans(11, 400, { color: C.ink80, textDecoration: 'underline' })}>Set one to see your pace</span>
+                <span style={sans(11, 400, { color: C.ink80 })}>Set one to see your pace</span>
               </button>
             )}
           </div>
@@ -283,7 +283,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
           <span style={TX.small}>{view === 'brands' ? 'No brands recorded yet — Butler picks them up from receipts and item names.' : `No spending logged for ${monthShort(mk)}.`}</span>
         )}
         {productRows.length > 6 && (
-          <button onClick={() => setShowAll(!showAll)} style={{ ...reset, alignSelf: 'flex-start', ...sans(13, 500, { color: C.ink, textDecoration: 'underline', textUnderlineOffset: 3 }) }}>
+          <button onClick={() => setShowAll(!showAll)} style={{ ...reset, alignSelf: 'flex-start', ...sans(13, 500, { color: C.ink }) }}>
             {showAll ? 'Show fewer' : `Show all ${productRows.length}`}
           </button>
         )}

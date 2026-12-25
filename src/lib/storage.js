@@ -6,6 +6,10 @@ const KEYS = {
   inventory: 'pb-inventory',
   budgets: 'pb-budgets',
   shoppingList: 'pb-shopping-list',
+  wallets: 'pb-wallets',
+  pots: 'pb-pots',
+  entries: 'pb-entries',
+  bills: 'pb-bills',
 }
 
 export function save(key, value) {
@@ -33,10 +37,10 @@ export function remove(key) {
   }
 }
 
-export function exportAllData() {
+export function exportAllData(account = 'household') {
   const data = {}
   for (const [name, key] of Object.entries(KEYS)) {
-    const raw = localStorage.getItem(key)
+    const raw = localStorage.getItem(account === 'personal' ? `me:${key}` : key)
     if (raw) data[name] = JSON.parse(raw)
   }
   data._exportedAt = new Date().toISOString()

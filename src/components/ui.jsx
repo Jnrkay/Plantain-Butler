@@ -3,6 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { C, F, TX, sans, mono } from '../lib/theme'
 import { ICONS } from '../lib/icons'
+import { money as figure } from '../lib/derive'
+import { Ic } from '../money/icons'
 
 export const reset = { background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'inherit', font: 'inherit', textAlign: 'inherit' }
 const center = { display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }
@@ -30,10 +32,16 @@ export function Avatar({ text, size = 36 }) {
   )
 }
 
-export function Header({ initials, onMenu, menuOpen }) {
+// `back` turns the avatar into a way out of House supplies: { label, onClick }
+export function Header({ initials, onMenu, menuOpen, back }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 20px' }}>
-      <Avatar text={initials} />
+      {back ? (
+        <button aria-label="Back to all pots" onClick={back.onClick} style={{ ...reset, display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, margin: '-4px 0' }}>
+          <span style={{ ...center, width: 36, height: 36, background: C.teal, color: C.blush }}><Ic k="back" s={18} /></span>
+          <span style={sans(14, 500, { color: C.ink })}>{back.label}</span>
+        </button>
+      ) : <Avatar text={initials} />}
       <button
         aria-label="Menu"
         onClick={onMenu}
@@ -74,7 +82,7 @@ export function Tag({ children, style }) {
 
 /* ---------- Money: last digit muted, as in every amount in the file ---------- */
 export function Money({ value, size, tracking = 0, color = C.ink, muted = C.ink55, style }) {
-  const s = typeof value === 'string' ? value : Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const s = typeof value === 'string' ? value : figure(value)
   return (
     <span style={sans(size, 300, { letterSpacing: tracking, whiteSpace: 'nowrap', color, ...style })}>
       {s.slice(0, -1)}
