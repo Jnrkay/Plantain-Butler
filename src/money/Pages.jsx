@@ -52,7 +52,7 @@ export function Settings() {
       {!personal && <><Sec title="Household" /><div className="rows"><HomeName /></div><Sec title="People"><Lnk onClick={() => openSheet('household')}>Invite</Lnk></Sec>
         <div className="rows">{people.map((p) => <Row key={p.user_id} onClick={() => openSheet('household')} title={p.name || p.email} sub={p.is_me ? 'You' : 'Full access'} icon={<span className="av" style={p.is_me ? undefined : { background: 'var(--ink)' }}><Tx>{initials(p.name || p.email)}</Tx></span>} />)}</div></>}
       <Sec title="Money" /><div className="rows"><Row icon={<Ic k="wallet" />} title="Wallets" end={<span className="a"><em>{m.wallets.length}</em></span>} next onClick={() => go({ page: 'wallets' })} />
-        <Row icon={<Ic k="inbox" />} title="Payment texts" sub={inbox.link ? (inbox.link.last_at ? `Last one ${ago(inbox.link.last_at)}` : 'Waiting for the first one') : 'Read MoMo and bank texts for you'} next onClick={() => go({ page: 'texts' })} /></div>
+        <Row icon={<Ic k="inbox" />} title={inbox.link?.last_at ? 'Smart logging' : 'Set up smart logging'} sub={inbox.link ? (inbox.link.last_at ? `Last one ${ago(inbox.link.last_at)}` : 'Waiting for the first one') : 'Read MoMo and bank texts for you'} next onClick={() => go({ page: 'texts' })} /></div>
       <Sec title="Bill reminders" /><Seg small label="Bill reminders" value={String(settings.remindDays)} onChange={(v) => saveSettings({ remindDays: +v })} options={[['1', '1 day before'], ['3', '3 days'], ['7', '7 days']]} />
       <Sec title="You" />
       <div className="rows">

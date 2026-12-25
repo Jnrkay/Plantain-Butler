@@ -15,7 +15,7 @@ export const APP_GUIDE = `HOW PLANTAIN BUTLER WORKS (use this to answer "how do 
 - Log a payment: tap + , type it in "Quick entry" (like "fuel 200"), check the wallet and pot, Save. "Money in" adds income and can fill the pots with their monthly amounts. "Move" moves money between pots or between wallets. Each change shows Undo for a few seconds.
 - Fix or delete a payment: tap it (from Search, a wallet, or a pot's Spend tab).
 - Review: payments read from MoMo and bank texts. Nothing counts until it is confirmed. The tick confirms one, "Confirm" at the top does all that are ready, tapping a row lets you change the name, wallet or pot, or skip it. "Always confirm this one" does it for you next time. Money moved between your own wallets is matched and never counts as spending.
-- Payment texts: Settings → Payment texts → "Make my link", then follow the iPhone steps there. Without the shortcut, use Review → "Paste a text". Texts are private to the person who got them until they confirm.
+- Smart logging reads MoMo and bank texts from an iPhone: Settings → "Set up smart logging" → "Make my link", then follow the iPhone steps there. Once it works the row is called "Smart logging". Without the shortcut, use Review → "Paste a text". Texts are private to the person who got them until they confirm.
 - Coming up: a calendar of bills. "Add" makes a bill (once, monthly or yearly). "Mark paid" logs the payment and moves the bill to its next date. "Top up" moves money into a pot that is short.
 - Open a pot to see its balance, bills, spending and insights. The dots at its top right open "Customise": name, monthly amount, type, categories, or merge into another pot. "New pot" and "New wallet" are the last cards on Home.
 - Savings and investments: a Savings pot holds them, with a goal if you set one. Money kept somewhere of its own (treasury bills, a mutual fund, a fixed deposit, susu) is a wallet with "Savings or investment" ticked, and its whole balance counts in the Savings pot. Add one from the Savings pot, "Add a place". When it grows, tap that wallet, then "Update value". Moving money there is a move, not spending. To save inside a wallet you already have, open the Savings pot and tap "Add money".
@@ -188,7 +188,7 @@ export const TOOLS = [
   {
     name: 'open_screen',
     description: 'Take the user to a screen in the app.',
-    input_schema: { type: 'object', properties: { screen: { type: 'string', enum: ['home', 'coming_up', 'review', 'payment_texts', 'wallets', 'settings', 'stock', 'spend', 'insights', 'list', 'scan_receipt', 'add_items', 'household_sharing', 'budgets'] } }, required: ['screen'] },
+    input_schema: { type: 'object', properties: { screen: { type: 'string', enum: ['home', 'coming_up', 'review', 'smart_logging', 'wallets', 'settings', 'stock', 'spend', 'insights', 'list', 'scan_receipt', 'add_items', 'household_sharing', 'budgets'] } }, required: ['screen'] },
   },
   {
     name: 'remember',
@@ -309,7 +309,7 @@ export async function runTool(name, input, app) {
       const s = input.screen
       const pages = { stock: 'inventory', spend: 'transactions', insights: 'analytics', list: 'shopping' }
       const sheets = { scan_receipt: 'receipt', add_items: 'manual', household_sharing: 'household', budgets: 'budgets' }
-      const main = { home: { tab: 'home' }, coming_up: { tab: 'up' }, review: { tab: 'review' }, payment_texts: { page: 'texts' }, wallets: { page: 'wallets' }, settings: { page: 'settings' } }
+      const main = { home: { tab: 'home' }, coming_up: { tab: 'up' }, review: { tab: 'review' }, smart_logging: { page: 'texts' }, wallets: { page: 'wallets' }, settings: { page: 'settings' } }
       if (main[s]) a.money.go(main[s])
       else if (pages[s]) a.setPage(pages[s])
       else if (sheets[s]) a.openSheet(sheets[s])
