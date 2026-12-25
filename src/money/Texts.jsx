@@ -38,7 +38,7 @@ const STEPS = {
 const SHORT = {
   texts: (word) => [
     <>Copy your link, then tap <b>Add shortcut</b> below. Paste the link when it asks.</>,
-    <>Open the shortcut. Change the word after "contains" to <b>{word}</b>, or another word every payment text has.</>,
+    <>Open the shortcut. Check the word after "contains". It should be <b>{word}</b>, or another word every payment text has.</>,
     <>Tap the arrow next to "When I receive a message where". Turn <b>Automation</b> on and <b>Confirm Before Run</b> off.</>,
   ],
   alerts: () => [
@@ -73,6 +73,7 @@ export default function Texts() {
           {!url && <p className="lead">Use the link you already have. Copy it from your other shortcut, or make a new one below.</p>}
           <ol className="how" style={{ marginTop: 14 }}>{steps.map((s, i) => <li key={way + i}><span className="no"><Tx>{i + 1}</Tx></span><span>{s}</span></li>)}</ol>
           {ready && <div className="bs" style={{ marginTop: 14 }}>{!byHand && <a className="btn" style={{ textDecoration: 'none' }} href={ready} target="_blank" rel="noreferrer"><Tx>Add shortcut</Tx></a>}<Btn kind="o" onClick={() => setByHand(!byHand)}>{byHand ? 'Use the ready-made one' : 'Set up by hand'}</Btn></div>}
+          {way === 'texts' && short && <p className="lead">Add shortcut needs iOS 27. On iOS 26, tap Set up by hand.</p>}
           {way === 'texts' && !short && <p className="lead">On iOS 26, start in the Automation tab instead. Pick Message, type {word} under Message Contains, choose Run Immediately, then do steps 4 to 6.</p>}
           <div className="box" style={{ marginTop: 14 }}>{works ? <b style={{ fontWeight: 500 }}>It works. The first one is in.</b> : <><b style={{ fontWeight: 500 }}>Test it</b><p style={{ marginTop: 2 }}>{way === 'texts' ? `Ask someone to text you "${word} test". This box changes when it arrives. The test itself does not show up in Review.` : 'Tap play in the shortcut. It should say Connected. The next payment alert then shows up in Review.'}</p></>}</div></>}</>}
       <Sec title="Without the shortcut" /><div className="rows"><button type="button" className="r" onClick={() => open('paste')}><Ic k="paste" /><span className="g"><b>Paste a text</b><em>Copy it from Messages, one or many</em></span><Ic k="next" s={18} /></button></div>
