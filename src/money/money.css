@@ -525,4 +525,6 @@ html.pb-dark .mb .id-toast { bottom:auto; top:calc(env(safe-area-inset-top,0px) 
 .mb .cta>div { box-shadow:0 200px 0 var(--teal); }
 .mb .s1 .art { min-height:56px; }
 .mb .s1 .subody { flex:0 1 auto; min-height:0; overflow-y:auto; scrollbar-width:none; }
+.mb .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 16px; margin-top:8px; }
+.mb .kv b { font:400 13px/1.6 'PB Geist Mono',ui-monospace,monospace; }
 

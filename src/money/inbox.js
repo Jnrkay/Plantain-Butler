@@ -4,7 +4,7 @@ import { supabase, accessToken } from '../lib/supabase'
 import { newEntry, newWallet, r2, localDay, many } from '../lib/money'
 import { review } from '../lib/review'
 
-const KEY = 'pb-inbox', EMPTY = { items: [], sources: [], rules: [], link: null }
+const KEY = 'pb-inbox', EMPTY = { items: [], sources: [], rules: [], link: null, apart: [] }
 const read = () => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY)) } } catch { return EMPTY } }
 const num = (r) => ({ ...r, amount: Number(r.amount), fee: Number(r.fee) || 0, balance: r.balance == null ? null : Number(r.balance) })
 
@@ -19,7 +19,7 @@ export function useInbox({ store, m, rates, act, say, asPurchase, addPurchase, l
     ])
     if (a.error || b.error || c.error || d.error) return
     // A choice made here that hasn't uploaded yet wins over what the account still says
-    keep((old) => ({ items: a.data.map(num).map((x) => (store.waitingFor(`inbox:${x.id}`) ? old.items.find((y) => y.id === x.id) || x : x)), sources: b.data.map((s) => ({ ...s, balance: s.balance == null ? null : Number(s.balance) })), rules: c.data, link: d.data }))
+    keep((old) => ({ apart: (old.apart || []).filter((id) => a.data.some((x) => x.id === id)), items: a.data.map(num).map((x) => (store.waitingFor(`inbox:${x.id}`) ? old.items.find((y) => y.id === x.id) || x : x)), sources: b.data.map((s) => ({ ...s, balance: s.balance == null ? null : Number(s.balance) })), rules: c.data, link: d.data }))
   }, [keep, store.waitingFor]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (ready && me) load().catch(() => {}) }, [ready, me, store.sync.lastSynced, load])
 
@@ -27,6 +27,9 @@ export function useInbox({ store, m, rates, act, say, asPurchase, addPurchase, l
   const known = [hid, store.otherHousehold?.()].filter(Boolean)
   const { rows, elsewhere } = useMemo(() => review({ m: { ...m, moves, typedMoves: store.entries.filter((e) => e.kind === 'swap' && e.source !== 'text') }, ...data, householdId: hid, known }), [m, moves, data, hid, known.join()]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Everything one row stands for: both halves of a move, and any second report of the same payment
+  const idsOf = (row) => [row.x, row.pair, ...(row.twins || [])].filter(Boolean).map((x) => x.id)
+  const split = (row) => { keep((d) => ({ ...d, apart: [...(d.apart || []), row.x.id] })); say('Now two payments') }
   const mark = (ids, patch) => {
     const was = data.items.filter((x) => ids.includes(x.id)).map(({ id, status, entry_id, note, household_id }) => ({ id, status, entry_id, note, household_id }))
     const put = (list) => { keep((d) => ({ ...d, items: d.items.map((x) => { const p = list.find((y) => y.id === x.id); return p ? { ...x, ...p } : x }) })); list.forEach(({ id, ...p }) => store.patchRow('inbox', id, p)) }
@@ -56,16 +59,17 @@ export function useInbox({ store, m, rates, act, say, asPurchase, addPurchase, l
   const confirm = (list, text) => {
     const back = []
     act(() => list.forEach((row) => {
-      const id = file(row), ids = [row.x.id, ...(row.pair ? [row.pair.id] : [])]
+      const id = file(row), ids = idsOf(row)
       back.push(mark(ids, { status: 'done', entry_id: id, note: null, household_id: hid }))
-      if (row.pair) { link(row.x.source, row.wallet.id); link(row.pair.source, row.to.id) } else link(row.x.source, (row.kind === 'swap' && row.x.kind === 'in' ? row.to : row.wallet).id)
+      const home = (x) => (row.pair ? (x.kind === 'in' ? row.to : row.wallet) : row.kind === 'swap' && row.x.kind === 'in' ? row.to : row.wallet).id
+      for (const x of [row.x, row.pair, ...(row.twins || [])]) if (x) link(x.source, home(x))
       // A name is remembered only if they changed it: the same person can be Delivery one day and Parcel the next
       if (!row.pair && row.x.key) save('text_rules', { user_id: me, key: row.x.key, household_id: hid, title: row.kind === 'swap' || row.title === row.x.title ? '' : row.title, pot_id: row.kind === 'out' ? row.pot?.id || null : null, category: row.kind === 'out' ? row.category || null : null, to_wallet_id: row.kind === 'swap' ? (row.x.kind === 'in' ? row.wallet.id : row.to.id) : null, auto: !!row.auto }, 'rules')
     }), text, () => back.forEach((f) => f()))
   }
-  const skip = (row) => { const back = mark([row.x.id, ...(row.pair ? [row.pair.id] : [])], { status: 'skipped', note: null }); say('Skipped', back) }
+  const skip = (row) => { const back = mark(idsOf(row), { status: 'skipped', note: null }); say('Skipped', back) }
   const moveTo = (row, household, name) => {
-    const back = mark([row.x.id], { household_id: household }), s = data.sources.find((q) => q.source === row.x.source)
+    const back = mark(idsOf(row), { household_id: household }), s = data.sources.find((q) => q.source === row.x.source)
     if (s && !s.wallet_id) save('text_sources', { user_id: me, source: s.source, label: s.label, household_id: household, wallet_id: null }, 'sources')
     say(`Moved to ${name}`, back)
   }
@@ -88,7 +92,7 @@ export function useInbox({ store, m, rates, act, say, asPurchase, addPurchase, l
 
   const paste = async (text) => {
     const token = await accessToken()
-    const r = await fetch('/api/texts', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ text }) })
+    const r = await fetch('/api/texts', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ text, tz: new Date().getTimezoneOffset() }) })
     const d = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(d.error || 'That did not go through. Try again.')
     await load()
@@ -103,5 +107,5 @@ export function useInbox({ store, m, rates, act, say, asPurchase, addPurchase, l
   const stopLink = async () => { const { error } = await supabase.from('text_links').delete().eq('user_id', me); if (error) throw error; await load() }
   const unlink = (s) => save('text_sources', { user_id: me, source: s.source, label: s.label, household_id: null, wallet_id: null }, 'sources')
   const stopRule = (r) => save('text_rules', { ...r, auto: false }, 'rules')
-  return { rows, elsewhere, ...data, load, confirm, skip, moveTo, addWallet, paste, newLink, stopLink, stopRule, unlink, autos: data.rules.filter((r) => r.auto && r.household_id === hid) }
+  return { rows, elsewhere, ...data, load, confirm, skip, split, moveTo, addWallet, paste, newLink, stopLink, stopRule, unlink, autos: data.rules.filter((r) => r.auto && r.household_id === hid) }
 }

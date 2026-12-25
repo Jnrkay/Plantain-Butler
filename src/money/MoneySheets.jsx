@@ -374,6 +374,7 @@ function ReviewSheet({ id, onClose }) {
     <Panel title={row.title} onClose={onClose}>
       <div className="n" style={{ fontSize: 32, fontWeight: 300, letterSpacing: '-.03em', lineHeight: 1.15 }}><Amt>{f.of(row.amount, row.currency)}</Amt></div>
       <p>{dayLabel(localDay(row.at), m.now)}{pair ? `, ${row.fromLabel} to ${row.toLabel}` : `, ${row.label || row.fromLabel || row.toLabel}`}{row.x.fee > 0 && !f.hide ? `, with ${f.of(row.x.fee, row.currency)} in charges` : ''}</p>
+      {row.twins && <p>Reported twice, by {[...new Set([row.x, ...row.twins].map((x) => inbox.sources.find((s) => s.source === x.source)?.label || 'an app'))].join(' and ')}. It counts once. {!pair && <button type="button" className="lnk" style={{ minHeight: 0 }} onClick={() => { inbox.split(row); onClose() }}>They are two payments</button>}</p>}
       {row.dup && <div className="box" style={{ marginTop: 14 }}>This looks like {row.dup}, which is already here.</div>}
       {move ? <div className="g2"><Select label="From" value={pair ? wid : income ? far[0] : near[0]} onChange={pair ? setWid : income ? far[1] : near[1]} list={pick(w)} /><Select label="To" value={pair ? tid : income ? near[0] : far[0]} onChange={pair ? setTid : income ? near[1] : far[1]} list={pick(to)} /></div>
         : <>

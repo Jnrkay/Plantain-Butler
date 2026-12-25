@@ -29,3 +29,22 @@ test('the bank balance is compared fairly', () => {
   const check = (balance, items = []) => R.balanceCheck({ m, wallet: w, sources: [{ source: 'tcash', label: 'T', balance, balance_at: '2026-12-20T10:00:00Z' }], items, entries: [e] })
   assert.equal(check(50).off, false); assert.equal(check(45).off, true); assert.equal(check(45, [text({})]), null)
 })
+const app = (x) => text({ id: 'p', source: 'app:gtworld', title: 'Shop', key: 'out:shop', happened_at: '2026-12-20T10:00:40Z', ...x }), withApp = [...sources, { source: 'app:gtworld', label: 'GTWorld' }]
+test('a text and an app alert about one payment become one row', () => {
+  const sms = text({ id: 'b', source: 'gtbank:4321', balance: 80 }), { rows } = run([sms, app({})], { src: withApp })
+  assert.equal(rows.length, 1); assert.equal(rows[0].x.id, 'b'); assert.deepEqual(rows[0].twins.map((x) => x.id), ['p'])
+})
+test('two alerts from one app are two payments', () => assert.equal(run([app({}), app({ id: 'q', happened_at: '2026-12-20T10:05:00Z' })], { src: withApp }).rows.length, 2))
+test('two known wallets, a different amount, or hours apart are two payments', () => {
+  assert.equal(run([text({}), app({})], { src: withApp }).rows.length, 2) // Telecel Cash and GT Bank are different wallets
+  assert.equal(run([text({ source: 'gtbank:4321' }), app({ amount: 21 })], { src: withApp }).rows.length, 2)
+  assert.equal(run([text({ source: 'gtbank:4321' }), app({ happened_at: '2026-12-20T14:00:00Z' })], { src: withApp }).rows.length, 2)
+})
+test('someone can say they really are two', () => assert.equal(R.review({ m: { ...E.buildMoney({ pots: [pot('o', 'other')], wallets, entries: [], bills: [], transactions: [], rates, now: '2026-12-21' }), moves: new Set(), typedMoves: [] }, items: [text({ id: 'b', source: 'gtbank:4321' }), app({})], sources: withApp, rules: [], householdId: H, known: [H], apart: ['b'] }).rows.length, 2))
+test('an alert that turns up after the text was confirmed is flagged', () => { const { rows } = run([text({ id: 'b', source: 'gtbank:4321', status: 'done', entry_id: 'txt-b' }), app({})], { src: withApp }); assert.equal(rows.length, 1); assert.ok(rows[0].dup); assert.equal(rows[0].ready, false) })
+test('a move between wallets still pairs when one half was reported twice', () => { const { rows } = run([bank, got, app({ id: 'p', amount: 200, happened_at: '2026-12-20T09:59:30Z' })], { src: withApp }); assert.equal(rows.length, 1); assert.equal(rows[0].kind, 'swap'); assert.equal(rows[0].twins.length, 1) })
+test('an app matches a wallet by name, and $ follows that wallet', () => {
+  const w = [...wallets, { id: 'td', name: 'Sample Bank', currency: 'CAD', opening: 100, openedAt: open, sort: 2 }], m = { ...E.buildMoney({ pots: [pot('o', 'other')], wallets: w, entries: [], bills: [], transactions: [], rates: { ...rates, CAD: 8 }, now: '2026-12-21' }), moves: new Set(), typedMoves: [] }
+  const { rows } = R.review({ m, items: [app({ source: 'app:samplebank:1234', currency: 'USD', note: 'You spent $20.00 at Shop' })], sources: [{ source: 'app:samplebank:1234', label: 'Sample Bank' }], rules: [], householdId: H, known: [H] })
+  assert.equal(rows[0].wallet.id, 'td'); assert.equal(rows[0].currency, 'CAD')
+})

@@ -21,7 +21,7 @@ export default function Review() {
           <button type="button" className={`go ${r.ready ? 'k' : ''}`} onClick={() => (r.ready ? inbox.confirm([r], say(r)) : open('reviewItem', { id: r.id }))} aria-label={`${r.ready ? 'Confirm' : 'Check'} ${r.title}`}><Ic k={r.ready ? 'ok' : 'next'} s={20} /></button>
         </div>
       ))}
-      {!rows.length && (link ? <None title="All done">New payments show up here.</None> : <><None title="Nothing to review">Payments from your MoMo and bank texts show up here.</None><div className="bs"><Btn onClick={() => go({ page: 'texts' })}>Set up smart logging</Btn></div></>)}
+      {!rows.length && (link ? <None title="All done">New payments show up here.</None> : <><None title="Nothing to review">Payments from your texts and bank apps show up here.</None><div className="bs"><Btn onClick={() => go({ page: 'texts' })}>Set up smart logging</Btn></div></>)}
       {elsewhere > 0 && <button type="button" className="aside" style={{ marginTop: 12 }} onClick={() => switchTo(other).then(() => go({ tab: 'review' }))}><span>{many(elsewhere, 'more', 'more')} in {other === 'personal' ? 'Personal' : 'Household'}</span><Ic k="next" s={18} /></button>}
       <div className="bs"><Btn kind="o" icon="paste" onClick={() => open('paste')}>Paste a text</Btn></div>
     </>
