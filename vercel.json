@@ -12,6 +12,10 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "api/dbstep.js": {
+      "maxDuration": 60,
+      "includeFiles": "{supabase,lib-tmp}/**"
     }
   },
   "rewrites": [
@@ -23,11 +27,5 @@
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
-  ],
-  "schedules": {
-    "supabase-keepalive": {
-      "schedule": "17 3 * * *",
-      "function": "api/keepalive"
-    }
-  }
+  ]
 }
