@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { CURRENCIES } from '../lib/currencies'
 import { BASE, HIDDEN, curName, dayLabel, guess, localDay, many, newEntry, newPot, newWallet, plain, plusDays, potCats, potIcon, r2, readLine, recall, today, at } from '../lib/money'
 import { ruleType } from '../lib/learn'
+import { balanceCheck } from '../lib/review'
 import { Sheet, useSheetClose } from '../components/ui'
 import { useMoney } from './ctx'
 import { Ic } from './icons'
@@ -72,7 +73,7 @@ function MoneySheet({ mode: start = 'out', pot, fromPot, toPot, amount, between 
       {mode === 'out' && (
         <>
           {!pot && <>
-            {m.supplies && <div className="bs"><Btn kind="o" icon="cam" onClick={() => M.openSheet('receipt')}>Scan receipt</Btn></div>}
+            {m.supplies && <div className="bs"><Btn kind="o" icon="cam" onClick={() => M.openSheet('receipt')}>Scan receipt</Btn><Btn kind="o" icon="paste" onClick={() => M.open('paste')}>Paste a text</Btn></div>}
             <F label="Quick entry"><input value={quick} onChange={(e) => words(e.target.value)} placeholder={spend[0] ? `${spend[0].v} ${spend[0].x || 50}`.toLowerCase() : 'fuel 200'} autoComplete="off" /></F>
             <Suggest options={spend.map((x) => ({ v: x.x ? `${x.v} ${x.x}` : x.v }))} value={quick} quiet={/\d/.test(quick)} onPick={(x) => words(x.v)} />
           </>}
@@ -235,12 +236,16 @@ function BillForm({ id, pot, due, onClose }) {
 
 /* ---------- wallets ---------- */
 function WalletSheet({ id, onClose }) {
-  const { m, f, open, pickCurrency } = useMoney(), w = m.wallet(id), [cur, setCur] = useState(w?.currency)
+  const { m, f, open, pickCurrency, inbox, store, act, now } = useMoney(), w = m.wallet(id), [cur, setCur] = useState(w?.currency)
   if (!w) return null
+  const check = balanceCheck({ m, wallet: w, sources: inbox.sources, items: inbox.items, entries: store.entries })
+  // Count again from the moment the bank said it; anything logged after that still counts
+  const match = () => act(() => store.update('wallets', (x) => x.map((y) => (y.id === id ? { ...y, opening: check.said, openedAt: new Date(Date.parse(check.at) + 1000).toISOString() } : y))), `${w.name} matches ${check.label}`)
   const l = m.tx.filter((t) => t.walletId === id).slice(0, 4), v = (w.balance * f.rates[w.currency]) / f.rates[cur], text = f.hide ? HIDDEN : `${v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   return (
     <Panel title={w.name} onClose={onClose}>
       <div className="lr" style={{ alignItems: 'center' }}><Roll k={`view${id}`} className="n" style={{ fontSize: 40, fontWeight: 300, letterSpacing: '-.04em' }}>{text}</Roll><CurPill c={cur} onClick={() => pickCurrency(cur, setCur)} /></div>
+      {check?.off && <div className="box" style={{ marginTop: 14 }}><span className="m">{check.label} said</span><div className="lr" style={{ alignItems: 'center', marginTop: 8 }}><span><b className="n" style={{ fontWeight: 500 }}><Amt>{f.of(check.said, w.currency)}</Amt></b>{localDay(check.at) === now ? ' today' : ` on ${dayLabel(localDay(check.at), now)}`}</span><Btn kind="s o" onClick={match}>Use it</Btn></div></div>}
       {l.length > 0 && <div className="rows" style={{ marginTop: 14 }}>{l.map((t) => <TxRow key={t.id} t={t} />)}</div>}
       <div className="bs"><Btn onClick={() => open('money', { mode: 'move', between: 'wallets', wallet: id })}>Move money</Btn><Btn kind="o" onClick={() => open('walletForm', { id })}>Edit</Btn></div>
     </Panel>
@@ -329,7 +334,69 @@ export function CurrencySheet({ value, used = [], onPick, onClose }) {
   )
 }
 
-const SHEETS = { money: MoneySheet, tx: TxSheet, bill: BillSheet, billForm: BillForm, wallet: WalletSheet, walletForm: WalletForm, newWallet: WalletForm, newPot: NewPotSheet, tune: TuneSheet }
+/* ---------- payment texts ---------- */
+function ReviewSheet({ id, onClose }) {
+  const M = useMoney(), { m, f, say, inbox, account, store } = M, row = inbox.rows.find((r) => r.id === id)
+  const [title, setTitle] = useState(row?.title || ''), [wid, setWid] = useState(row?.wallet?.id || ''), [pid, setPid] = useState(row?.pot?.id || m.other?.id || ''), [cat, setCat] = useState(row?.category || ''), [ncat, setNcat] = useState('')
+  const [move, setMove] = useState(row?.kind === 'swap'), [tid, setTid] = useState(row?.to?.id || ''), [auto, setAuto] = useState(!!row?.auto)
+  if (!row) return null
+  const p = m.pot(pid), w = m.wallet(wid), to = m.wallet(tid), income = row.x.kind === 'in', pair = !!row.pair, other = store.otherHousehold(), otherName = account === 'personal' ? 'Household' : 'Personal'
+  const wallets = [...(w ? [] : [['', 'Pick a wallet']]), ...m.wallets.map((x) => [x.id, x.name]), ...(row.wallet ? [] : [[NEW, `New: ${row.label || row.fromLabel}`]])]
+  const pickWallet = (v) => setWid(v === NEW ? inbox.addWallet(row).id : v)
+  // Moves: which side is the wallet this text came from
+  const near = income && !pair ? [tid, setTid] : [wid, setWid], far = income && !pair ? [wid, setWid] : [tid, setTid]
+  const save = () => {
+    const nc = cat === NEW ? ncat.trim() : ''
+    if (cat === NEW && !nc) return say('Name the category first')
+    if (move) { if (!w || !to) return say('Pick both wallets first'); if (w === to) return say('Pick two different wallets') } else if (!w) return say('Pick a wallet first')
+    const out = { ...row, auto, title: title.trim() || row.x.title, wallet: w, to, kind: move ? 'swap' : row.x.kind, received: row.received ?? row.amount, pot: p, category: nc || (cat === NEW ? '' : cat), newCategory: !!nc }
+    inbox.confirm([out], move ? `${f.of(row.amount, row.currency)} moved` : income ? `${f.of(row.amount, row.currency)} added to ${w.name}` : `Added to ${p.name}`)
+    onClose()
+  }
+  const flip = (on) => { setMove(on); if (on && income && !pair) { setTid(row.kind === 'swap' ? row.to?.id || '' : wid); setWid(row.kind === 'swap' ? row.wallet?.id || '' : '') } else if (!on && income) setWid(tid || wid) }
+  const list = m.wallets.map((x) => [x.id, x.name]), pick = (l) => (l ? list : [['', 'Pick a wallet'], ...list])
+  return (
+    <Panel title={row.title} onClose={onClose}>
+      <div className="n" style={{ fontSize: 32, fontWeight: 300, letterSpacing: '-.03em', lineHeight: 1.15 }}><Amt>{f.of(row.amount, row.currency)}</Amt></div>
+      <p>{dayLabel(localDay(row.at), m.now)}{pair ? `, ${row.fromLabel} to ${row.toLabel}` : `, ${row.label || row.fromLabel || row.toLabel}`}{row.x.fee > 0 && !f.hide ? `, with ${f.of(row.x.fee, row.currency)} in charges` : ''}</p>
+      {row.dup && <div className="box" style={{ marginTop: 14 }}>This looks like {row.dup}, which is already here.</div>}
+      {move ? <div className="g2"><Select label="From" value={pair ? wid : income ? far[0] : near[0]} onChange={pair ? setWid : income ? far[1] : near[1]} list={pick(w)} /><Select label="To" value={pair ? tid : income ? near[0] : far[0]} onChange={pair ? setTid : income ? near[1] : far[1]} list={pick(to)} /></div>
+        : <>
+          <F label="Name"><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} autoComplete="off" /></F>
+          {income ? <Select label="Wallet" value={wid} onChange={pickWallet} list={wallets} /> : <><div className="g2"><Select label="Paid from" value={wid} onChange={pickWallet} list={wallets} /><Select label="Pot" value={pid} onChange={(v) => { setPid(v); setCat('') }} list={m.pots.map((x) => [x.id, x.name])} /></div>
+            <Select label="Category" value={cat} onChange={setCat} list={catList(p, 'None')} />{cat === NEW && <NewCategory pot={p} words={title} value={ncat} onChange={setNcat} />}</>}
+        </>}
+      {!pair && <Check on={move} onChange={flip}>I moved this between my own wallets</Check>}
+      {!pair && <Check on={auto} onChange={setAuto}>Always confirm this one</Check>}
+      {row.x.note && <q className="note">{f.hide ? HIDDEN : row.x.note}</q>}
+      <div className="bs">{row.dup ? <><Btn onClick={() => { inbox.skip(row); onClose() }}>Skip</Btn><Btn kind="o" onClick={save}>Add anyway</Btn></> : <><Btn onClick={save}>Confirm</Btn><Btn kind="o" onClick={() => { inbox.skip(row); onClose() }}>Skip</Btn></>}</div>
+      {!pair && other && <div className="bs" style={{ marginTop: 8 }}><Btn kind="o" onClick={() => { inbox.moveTo(row, other, otherName); onClose() }}>Put it in {otherName}</Btn></div>}
+    </Panel>
+  )
+}
+
+function PasteSheet({ onClose }) {
+  const { inbox, say, go } = useMoney(), [text, setText] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState('')
+  const save = async () => {
+    if (!text.trim()) return setMsg('Paste a text first.')
+    setBusy(true); setMsg('')
+    try {
+      const n = await inbox.paste(text)
+      if (n.added) { onClose(); go({ tab: 'review' }); return say(`${many(n.added, 'payment')} to review${n.seen ? `, ${n.seen} already here` : ''}`) }
+      setMsg(n.seen ? 'Already here.' : n.balance ? 'That one only says your balance. I noted it.' : n.unknown ? 'I could not read that one. Is it a payment text?' : 'There is no payment in that text.')
+    } catch (e) { setMsg(navigator.onLine === false ? 'Connect to the internet first.' : e.message) }
+    setBusy(false)
+  }
+  return (
+    <Panel title="Paste a text" onClose={onClose}>
+      <F label="From your bank or mobile money" first><textarea rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder="Confirmed. GHS30.00 sent to..." /></F>
+      <p>You can paste several at once.</p>{msg && <p className="neg" role="status">{msg}</p>}
+      <div className="bs"><Btn onClick={save} disabled={busy}>{busy ? 'Reading' : 'Read it'}</Btn></div>
+    </Panel>
+  )
+}
+
+const SHEETS = { money: MoneySheet, tx: TxSheet, bill: BillSheet, billForm: BillForm, wallet: WalletSheet, walletForm: WalletForm, newWallet: WalletForm, newPot: NewPotSheet, tune: TuneSheet, reviewItem: ReviewSheet, paste: PasteSheet }
 export default function MoneySheets({ sheet, onClose }) {
   const S = SHEETS[sheet?.type]
   return S ? <S key={`${sheet.type}${sheet.id || ''}${sheet.n || 0}`} {...sheet} onClose={onClose} /> : null

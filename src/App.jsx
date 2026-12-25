@@ -14,6 +14,8 @@ import { MainNav, PotNav } from './money/MainNav'
 import MoneySheets, { CurrencySheet } from './money/MoneySheets'
 import Home from './money/Home'
 import ComingUp from './money/ComingUp'
+import Review from './money/Review'
+import Texts from './money/Texts'
 import PotPage, { potTabs } from './money/PotPage'
 import { Search, Settings, Wallets } from './money/Pages'
 import Setup from './money/Setup'
@@ -124,16 +126,16 @@ export default function App() {
   }, [store.phase, profile?.onboarded, store.inventory, transactions]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // `walletId`: what it was paid from. `stock: false` logs the spending without adding to stock.
-  const addTransaction = (items, shop, date, { walletId, stock = true } = {}) => {
+  const addTransaction = (items, shop, date, { walletId, stock = true, createdAt, id } = {}) => {
     const wallet = wallets.find((w) => w.id === walletId) || [...wallets].sort((a, b) => a.sort - b.sort)[0], rate = money.rates[wallet?.currency] || 1
     let inv = store.inventory.map(clean)
     const newTx = items.map((it) => {
       const name = String(it.item).trim()
       const tx = {
-        id: uid(), item: name, qty: Number(it.qty) || 1, price: Number(it.price) || 0, category: it.category || 'Other',
+        id: id || uid(), item: name, qty: Number(it.qty) || 1, price: Number(it.price) || 0, category: it.category || 'Other',
         store: shop || '', date: date || today(),
         brand: String(it.brand || '').trim(), productType: String(it.productType || '').trim(),
-        walletId: wallet?.id || null, createdAt: new Date().toISOString(),
+        walletId: wallet?.id || null, createdAt: createdAt || new Date().toISOString(),
       }
       if (wallet && wallet.currency !== BASE) tx.paid = it.paid ?? r2((tx.price * tx.qty) / rate)
       // Borrow brand/type from the item we already track, else from the built-in list
@@ -307,7 +309,7 @@ export default function App() {
   const chat = page === 'assistant' || (!page && !pot && !at.page && at.tab === 'butler')
   const potTab = pot && (potTabs(pot).some((t) => t[0] === at.potTab) ? at.potTab : 'home')
   const key = page ? `s:${page}` : pot ? `p:${pot.id}:${potTab}` : at.page || at.tab
-  const Page = { settings: Settings, wallets: Wallets, search: Search }[at.page] || (at.tab === 'up' ? ComingUp : Home)
+  const Page = { settings: Settings, wallets: Wallets, search: Search, texts: Texts }[at.page] || { up: ComingUp, review: Review }[at.tab] || Home
 
   return (
     <MoneyCtx.Provider value={{ ...money, openSheet, switchTo: (k) => { wentTo.current = store.account; return money.switchTo(k) } }}>
@@ -318,12 +320,12 @@ export default function App() {
             : <div key={`${store.account}:${key}`} className={`mb page ${arrived ? 'arrive' : 'in'}`}>{pot ? <PotPage p={pot} tab={potTab} cat={at.cat} /> : <Page />}</div>}
           {menuOpen && <OverflowMenu {...data} {...actions} onClose={() => setMenuOpen(false)} />}
         </main>
-        <PullToRefresh onRefresh={store.refresh} disabled={chat || !!sheet || !!money.sheet || !!money.picker || menuOpen} />
+        <PullToRefresh onRefresh={() => Promise.all([store.refresh(), money.inbox.load()])} disabled={chat || !!sheet || !!money.sheet || !!money.picker || menuOpen} />
         <UpdateBanner />
         {displayCheck && <DisplayCheck onClose={() => setDisplayCheck(false)} />}
         {inSupplies ? <PotNav name={supplies.name} tabs={SUPPLY_TABS} tab={page} onTab={(k) => money.openPot(supplies.id, k)} />
           : pot ? <PotNav name={pot.name} tabs={potTabs(pot)} tab={potTab} onTab={(k) => money.go({ pot: pot.id, tab: k })} />
-            : <MainNav tab={at.tab} onTab={(tab) => money.go({ tab })} onAdd={() => money.open('money', { mode: 'out' })} />}
+            : <MainNav tab={at.tab} waiting={money.inbox.rows.length} onTab={(tab) => money.go({ tab })} onAdd={() => money.open('money', { mode: 'out' })} />}
         {sheet && <Sheets sheet={sheet} onClose={closeSheet} {...data} {...actions} addTransaction={logPurchases} />}
         {overlays}
       </div>

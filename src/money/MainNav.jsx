@@ -13,11 +13,11 @@ function useTaps(bar) {
 }
 const Bar = ({ label, kind, bare, children }) => <div className="mb"><nav className={`id-tabs pb-tabbar ${kind} ${bare ? 'bare' : ''}`} aria-label={label}>{children}</nav></div>
 
-export function MainNav({ tab, onTab, onAdd }) {
+export function MainNav({ tab, onTab, onAdd, waiting }) {
   const [bare, hit] = useTaps('main')
   return (
     <Bar label="Main" kind="main" bare={bare}>
-      {[['home', 'Home', 'home'], ['up', 'Coming up', 'cal'], ['butler', 'Butler', 'chat']].map(([k, l, i]) => <button type="button" key={k} className={tab === k ? 'on' : ''} aria-label={l} aria-current={tab === k ? 'page' : undefined} onClick={() => { hit(k); onTab(k) }}><Ic k={i} s={20} />{tab === k && !bare && <Tx>{l}</Tx>}</button>)}
+      {[['home', 'Home', 'home'], ['up', 'Coming up', 'cal'], ['review', 'Review', 'inbox'], ['butler', 'Butler', 'chat']].map(([k, l, i]) => <button type="button" key={k} className={tab === k ? 'on' : ''} aria-label={k === 'review' && waiting ? `${l}, ${waiting} waiting` : l} aria-current={tab === k ? 'page' : undefined} onClick={() => { hit(k); onTab(k) }}><Ic k={i} s={20} />{tab === k && !bare && <Tx>{l}</Tx>}{k === 'review' && waiting > 0 && <i><Tx>{waiting > 99 ? 99 : waiting}</Tx></i>}</button>)}
       <button type="button" className="plus" onClick={onAdd} aria-label="Add"><Ic k="plus" s={20} /></button>
     </Bar>
   )
