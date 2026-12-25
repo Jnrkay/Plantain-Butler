@@ -5,6 +5,7 @@ import { useRates } from '../lib/rates'
 import { supabase } from '../lib/supabase'
 import { initials, monthlyBudget } from '../lib/derive'
 import { forgetFigures } from './parts'
+import { useInbox } from './inbox'
 
 const UI_KEY = 'pb-ui', PEOPLE_KEY = 'pb-people'
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
@@ -40,7 +41,7 @@ export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
   const live = useRef(m); live.current = m
 
   const say = useCallback((text, undo) => setToast({ text, undo, at: Date.now() }), [])
-  const act = useCallback((change, text) => { const undo = store.track(change); say(text, undo) }, [store.track, say]) // eslint-disable-line react-hooks/exhaustive-deps
+  const act = useCallback((change, text, also) => { const undo = store.track(change); say(text, () => { undo(); also?.() }) }, [store.track, say]) // eslint-disable-line react-hooks/exhaustive-deps
   const go = useCallback(({ tab, page, pot, cat }) => {
     setSheet(null)
     setAt((a) => (pot ? { ...a, tab: 'home', page: null, pot, potTab: tab || 'home', cat: cat || '' } : page ? { ...a, tab: 'home', page, pot: null } : { ...a, tab: tab || a.tab, page: null, pot: null }))
@@ -76,6 +77,8 @@ export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
     if (fill) m.pots.filter((p) => p.kind !== 'other' && p.plan > 0).forEach((p) => { const a = r2(Math.min(p.plan, left)); if (a > 0) { rows.push(newEntry({ kind: 'move', amount: a, base: a, potId: m.other?.id || null, toPotId: p.id })); left = r2(left - a) } })
     store.update('entries', (l) => [...rows.reverse(), ...l])
   }, fill ? 'Pots filled' : `${f.of(amount, wallet.currency)} added to ${wallet.name}`)
+
+  const inbox = useInbox({ store, m, rates, act, say, asPurchase, addPurchase, learnCategory })
 
   // Where this bill was paid from last time, else the first wallet
   const usualWallet = (b) => m.wallet(m.tx.find((t) => t.ref.billId === b.id)?.walletId) || m.wallet(recall(m, b.name)?.walletId) || m.payFrom[0]
@@ -153,6 +156,6 @@ export function useMoneyApp({ store, addPurchase, removePurchase, name }) {
     sheet, open: (type, props = {}) => { setToast(null); setSheet({ type, n: Date.now(), ...props }) }, close: () => setSheet(null),
     picker, closePicker: () => setPicker(null), pickCurrency: (value, pick) => setPicker({ value, pick: pick === 'main' ? (main) => store.saveSettings({ main }) : pick }),
     homeName: store.account === 'household' ? store.profile?.household || 'Household' : 'Personal', rename, setGoal, markSavings,
-    toast, clearToast: () => setToast(null), say, act, spend, earn, payBill, usualWallet, editTx, deleteTx, tunePot, removeWallet, switchTo, saveSettings: store.saveSettings, dayLabel,
+    inbox, toast, clearToast: () => setToast(null), say, act, spend, earn, payBill, usualWallet, editTx, deleteTx, tunePot, removeWallet, switchTo, saveSettings: store.saveSettings, dayLabel,
   }
 }

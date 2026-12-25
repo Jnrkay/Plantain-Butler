@@ -8,17 +8,19 @@ import { monthKey } from './utils'
 import { newEntry } from './money'
 
 export const APP_GUIDE = `HOW PLANTAIN BUTLER WORKS (use this to answer "how do I…" questions; name the exact buttons):
-- Bar at the bottom: Home, Coming up, Butler, and + on the right.
+- Bar at the bottom: Home, Coming up, Review, Butler, and + on the right.
 - Two separate accounts: Household (shared) and Personal (private). Tap the name at the top left of Home to open Settings and switch between them.
 - Home: "Total balance" (tap it to see what was spent this month), the currency next to it, the eye icon to hide amounts, the magnifier to search. Below: Pots and Wallets (tap the word to switch), "Move", what is coming up, and money in and out over time.
 - Wallets are where money is held (bank, MTN MoMo, cash, Payoneer). Pots are what it is for. "Everything else" holds whatever is not in another pot. A card turns amber only when it needs attention: a bill is due soon or late, the pot is short for a bill, or it is overspent.
 - Log a payment: tap + , type it in "Quick entry" (like "fuel 200"), check the wallet and pot, Save. "Money in" adds income and can fill the pots with their monthly amounts. "Move" moves money between pots or between wallets. Each change shows Undo for a few seconds.
 - Fix or delete a payment: tap it (from Search, a wallet, or a pot's Spend tab).
+- Review: payments read from MoMo and bank texts. Nothing counts until it is confirmed. The tick confirms one, "Confirm" at the top does all that are ready, tapping a row lets you change the name, wallet or pot, or skip it. "Always confirm this one" does it for you next time. Money moved between your own wallets is matched and never counts as spending.
+- Payment texts: Settings → Payment texts → "Make my link", then follow the iPhone steps there. Without the shortcut, use Review → "Paste a text". Texts are private to the person who got them until they confirm.
 - Coming up: a calendar of bills. "Add" makes a bill (once, monthly or yearly). "Mark paid" logs the payment and moves the bill to its next date. "Top up" moves money into a pot that is short.
 - Open a pot to see its balance, bills, spending and insights. The dots at its top right open "Customise": name, monthly amount, type, categories, or merge into another pot. "New pot" and "New wallet" are the last cards on Home.
 - Savings and investments: a Savings pot holds them, with a goal if you set one. Money kept somewhere of its own (treasury bills, a mutual fund, a fixed deposit, susu) is a wallet with "Savings or investment" ticked, and its whole balance counts in the Savings pot. Add one from the Savings pot, "Add a place". When it grows, tap that wallet, then "Update value". Moving money there is a move, not spending. To save inside a wallet you already have, open the Savings pot and tap "Add money".
 - New savings pot: Home, "New pot", type Savings.
-- A wallet's balance is off: tap the wallet, "Edit", type the right balance, Save.
+- A wallet's balance is off: tap the wallet. If the bank's last text said something else, tap "Use it". Otherwise "Edit", type the right balance, Save.
 - House supplies is the pot for groceries and things that run out. Open it from Home. Its tabs: Home, Stock, Spend, Insights, List, Butler.
 - Scan a receipt: + → "Scan receipt" (or House supplies → QUICK ADD → Scan a receipt). Butler reads every line. Check it, choose "Paid from", then "Confirm". Stock and the shopping list update.
 - Stock: everything at home. Tap an item to change the count with − / +, set its status, see brands and prices, "Add to shopping list", "Edit item" or "Delete".
@@ -186,7 +188,7 @@ export const TOOLS = [
   {
     name: 'open_screen',
     description: 'Take the user to a screen in the app.',
-    input_schema: { type: 'object', properties: { screen: { type: 'string', enum: ['home', 'coming_up', 'wallets', 'settings', 'stock', 'spend', 'insights', 'list', 'scan_receipt', 'add_items', 'household_sharing', 'budgets'] } }, required: ['screen'] },
+    input_schema: { type: 'object', properties: { screen: { type: 'string', enum: ['home', 'coming_up', 'review', 'payment_texts', 'wallets', 'settings', 'stock', 'spend', 'insights', 'list', 'scan_receipt', 'add_items', 'household_sharing', 'budgets'] } }, required: ['screen'] },
   },
   {
     name: 'remember',
@@ -307,7 +309,7 @@ export async function runTool(name, input, app) {
       const s = input.screen
       const pages = { stock: 'inventory', spend: 'transactions', insights: 'analytics', list: 'shopping' }
       const sheets = { scan_receipt: 'receipt', add_items: 'manual', household_sharing: 'household', budgets: 'budgets' }
-      const main = { home: { tab: 'home' }, coming_up: { tab: 'up' }, wallets: { page: 'wallets' }, settings: { page: 'settings' } }
+      const main = { home: { tab: 'home' }, coming_up: { tab: 'up' }, review: { tab: 'review' }, payment_texts: { page: 'texts' }, wallets: { page: 'wallets' }, settings: { page: 'settings' } }
       if (main[s]) a.money.go(main[s])
       else if (pages[s]) a.setPage(pages[s])
       else if (sheets[s]) a.openSheet(sheets[s])

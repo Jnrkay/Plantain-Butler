@@ -12,6 +12,9 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "api/texts.js": {
+      "maxDuration": 60
     }
   },
   "rewrites": [

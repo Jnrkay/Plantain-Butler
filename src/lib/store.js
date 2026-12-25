@@ -235,6 +235,7 @@ async function push(q, hid) {
     let res
     if (kind === 'upsert') res = await supabase.from(table).upsert(items.map(([, o]) => o.row))
     else if (kind === 'delete') res = await supabase.from(table).delete().in('id', items.map(([, o]) => o.id))
+    else if (kind === 'patch') { for (const [, o] of items) { res = await supabase.from(table).update(o.patch).eq('id', o.id); if (res.error) break } }
     else if (kind === 'update') res = await supabase.from('households').update(Object.assign({}, ...items.map(([, o]) => o.patch))).eq('id', hid)
     if (res?.error) {
       ok = false
@@ -493,8 +494,16 @@ export function useHouseholdStore() {
     }
   }, [update, saveHouseholdField])
 
+  // A change to one row outside the lists above (what's waiting in Review). Works offline like the rest.
+  const patchRow = useCallback((table, id, patch) => {
+    const key = `${table}:${id}`
+    queue.current[key] = { t: table, op: 'patch', id, patch: { ...(queue.current[key]?.patch || {}), ...patch } }
+    persistQueue()
+    scheduleFlush()
+  }, [scheduleFlush]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const actions = {
-    saveSettings, update, track, saveList: (key, list) => saveCollection(key)(list),
+    patchRow, waitingFor: (key) => !!queue.current[key] || !!LS2.get(QUEUE_KEY, {})[key], otherHousehold: () => LS2.get(LINK_KEY, null), saveSettings, update, track, saveList: (key, list) => saveCollection(key)(list),
     saveProfile: saveHouseholdField('profile', PROFILE_KEY),
     saveBudgets: saveHouseholdField('budgets', BUDGETS_KEY),
     saveLearning: saveHouseholdField('learning', LEARNING_KEY),
@@ -522,6 +531,7 @@ export function useHouseholdStore() {
     await pushOther()
     await supabase.auth.signOut().catch(() => {})
     clearLocalData({ everything: true })
+    try { localStorage.removeItem('pb-inbox') } catch { /* ignore */ }
     setAcc('household')
     queue.current = {}
     hidRef.current = null

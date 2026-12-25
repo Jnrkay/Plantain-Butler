@@ -232,6 +232,7 @@ export const recall = (money, name) => { const n = String(name || '').trim().toL
 
 /* ---------- reading plain words: find a pot and a category ---------- */
 const WORDS = [
+  [/bolt food|glovo|pizza|\bkfc\b|papaye|burger/, 'daily', 'Eating out', true], [/life insur|prudential|loan/, 'other', '', true],
   [/fuel|petrol|diesel/, 'car', 'Fuel'], [/\b(bolt|uber|yango|trotro|taxi)\b/, 'car', 'Rides'], [/mechanic|tyre|\bcar\b|parking/, 'car', 'Car care'], [/roadworthy|insurance|licen[cs]e/, 'car', 'Insurance and papers'],
   [/soap|tissue|toothpaste|dettol|shampoo|napp(y|ies)|wipes/, 'supplies', 'Toiletries'], [/omo|sunlight|bleach|detergent|cleaning/, 'supplies', 'Cleaning'], [/voltic|water pack|juice|drink/, 'supplies', 'Beverages'], [/fish|chicken|meat|eggs/, 'supplies', 'Proteins'], [/tomato|onion|plantain|vegetable|fruit/, 'supplies', 'Produce'], [/milk|yogh?urt|cheese|milo/, 'supplies', 'Dairy'], [/\brice\b|bread|gari|pasta/, 'supplies', 'Grains'], [/\boil\b|spice|salt|sugar/, 'supplies', 'Cooking Essentials'], [/grocer|market|shoprite|melcom|adez|makola|\bfood\b/, 'supplies', ''],
   [/school|fees|uniform|books/, 'family', 'School'], [/pharmacy|hospital|clinic|doctor|medicine|dentist|nhis/, 'family', 'Health'],
@@ -245,8 +246,9 @@ export function guess(money, words) {
   const named = money.pots.find((p) => p.kind !== 'other' && s.includes(p.name.toLowerCase()))
   if (named) return { pot: named, category: '' }
   for (const p of money.pots) for (const c of potCats(p)) if (c !== 'Other' && s.includes(c.toLowerCase())) return { pot: p, category: c }
-  for (const [rx, kind, cat] of WORDS) {
+  for (const [rx, kind, cat, only] of WORDS) {
     const p = rx.test(s) && money.pots.find((x) => x.kind === kind)
+    if (only && !p && rx.test(s)) return null // looks like another pot's word, but isn't
     if (p) return { pot: p, category: potCats(p).includes(cat) ? cat : '' }
   }
   return null

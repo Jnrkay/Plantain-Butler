@@ -494,6 +494,13 @@ html.pb-dark .mb .id-toast { bottom:auto; top:calc(env(safe-area-inset-top,0px) 
 .mb .how li { display:flex; gap:12px; align-items:flex-start; background:var(--row); padding:14px; }
 .mb .how b { font-weight:500; }
 .mb .how .no { flex:none; width:24px; height:24px; background:var(--teal); color:var(--blush); display:grid; place-items:center; font:500 12px 'PB Geist Mono',ui-monospace,monospace; }
+.mb .rv { display:flex; align-items:center; background:var(--row); margin-bottom:2px; padding-right:10px; }
+.mb .rb { flex:1; display:flex; align-items:center; gap:12px; padding:12px 12px 12px 14px; min-height:66px; }
+.mb .rb>svg { flex:none; }
+.mb .rb .g { flex:1; }
+.mb .rb .g b { display:block; font-weight:500; }
+.mb .rb .g em { font-style:normal; font-size:13px; color:var(--soft); }
+.mb .rb>.n { font-weight:500; flex:none; }
 .mb textarea:focus-visible { outline-color:var(--ink); outline-offset:0; }
 .mb .id-tabs .tx { white-space:nowrap; }
 @media(max-width:350px){

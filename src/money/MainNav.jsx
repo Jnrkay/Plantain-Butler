@@ -14,12 +14,12 @@ function useTaps(bar) {
 // The bar is only as wide as what is in it. The space between icons shrinks before the bar can touch the edges.
 const Bar = ({ label, kind, bare, n, children }) => <div className="mb"><nav className={`id-tabs pb-tabbar ${kind} ${bare ? 'bare' : ''}`} style={{ '--n': n }} aria-label={label}>{children}</nav></div>
 
-const TABS = [['home', 'Home', 'home'], ['up', 'Coming up', 'cal'], ['butler', 'Butler', 'chat']]
-export function MainNav({ tab, onTab, onAdd }) {
+const TABS = [['home', 'Home', 'home'], ['up', 'Coming up', 'cal'], ['review', 'Review', 'inbox'], ['butler', 'Butler', 'chat']]
+export function MainNav({ tab, onTab, onAdd, waiting }) {
   const [bare, hit] = useTaps('main')
   return (
     <Bar label="Main" kind="main" bare={bare} n={TABS.length + 1}>
-      {TABS.map(([k, l, i]) => <button type="button" key={k} className={tab === k ? 'on' : ''} aria-label={l} aria-current={tab === k ? 'page' : undefined} onClick={() => { hit(k); onTab(k) }}><Ic k={i} s={20} />{tab === k && !bare && <Tx>{l}</Tx>}</button>)}
+      {TABS.map(([k, l, i]) => <button type="button" key={k} className={tab === k ? 'on' : ''} aria-label={k === 'review' && waiting ? `${l}, ${waiting} waiting` : l} aria-current={tab === k ? 'page' : undefined} onClick={() => { hit(k); onTab(k) }}><Ic k={i} s={20} />{tab === k && !bare && <Tx>{l}</Tx>}{k === 'review' && waiting > 0 && <i><Tx>{waiting > 99 ? 99 : waiting}</Tx></i>}</button>)}
       <button type="button" className="plus" onClick={onAdd} aria-label="Add"><Ic k="plus" s={20} /></button>
     </Bar>
   )
