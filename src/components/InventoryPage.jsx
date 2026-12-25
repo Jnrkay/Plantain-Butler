@@ -191,7 +191,7 @@ export default function InventoryPage({ header, inventory, profile, openSheet })
             style={{ ...reset, padding: '14px 0', display: 'flex', justifyContent: 'center' }}>
             <span style={sans(13, 500, { color: C.ink65 })}>
               {showUsedUp ? <>Showing {usedUp} used-up {usedUp === 1 ? 'item' : 'items'} · </> : <>{usedUp} used-up {usedUp === 1 ? 'item' : 'items'} hidden · </>}
-              <span style={{ color: C.ink, textDecoration: 'underline' }}>{showUsedUp ? 'Hide' : 'Show'}</span>
+              <span style={{ color: C.ink, fontWeight: 500 }}>{showUsedUp ? 'Hide' : 'Show'}</span>
             </span>
           </button>
         )}

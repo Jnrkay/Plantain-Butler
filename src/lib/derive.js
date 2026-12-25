@@ -9,8 +9,12 @@ export const lineTotal = (t) => (Number(t.price) || 0) * (Number(t.qty) || 1)
 export const sum = (arr, f = (x) => x) => arr.reduce((s, x) => s + f(x), 0)
 
 // "1,710.00"
-export const money = (n, dp = 2) =>
+export const exact = (n, dp = 2) =>
   Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })
+// What screens show: the same figure, or stars while amounts are hidden
+let hidden = false
+export const hideAmounts = (on) => { hidden = on }
+export const money = (n, dp = 2) => (hidden ? '****' : exact(n, dp))
 
 export const parseDate = (s) => {
   const [y, m, d] = String(s || today()).split('-').map(Number)

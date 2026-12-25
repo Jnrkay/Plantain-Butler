@@ -4,6 +4,7 @@ import { C, TX, sans, mono } from '../lib/theme'
 import { supabase } from '../lib/supabase'
 import { Sheet, SheetHeader, Icon, Button, Field, TextInput, reset } from './ui'
 
+const WAIT = 'Some changes haven’t uploaded yet. Check your connection, then try again.'
 const errText = (e) => e?.message || 'Something went wrong. Try again.'
 
 export default function HouseholdSheet({ onClose, account, profile, markProgress }) {
@@ -38,7 +39,7 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
     setInvite(data)
     markProgress?.('invited')
   }
-  const inviteText = invite && `Join my household on Plantain Butler so we share stock, spending and the shopping list.\n\n1. Open https://plantain-butler.vercel.app and sign in\n2. Menu → Household & sharing → Join\n3. Enter code: ${invite.code}\n\n(The code works once and expires in 7 days.)`
+  const inviteText = invite && `Join my household on Plantain Butler so we share pots, bills, stock and the shopping list.\n\n1. Open https://plantain-butler.vercel.app and sign in\n2. Tap Use a code during setup. If you are already set up, open Settings and tap Invite.\n3. Enter ${invite.code}\n\n(The code works once and expires in 7 days.)`
   const share = async () => {
     try {
       if (navigator.share) await navigator.share({ title: 'Plantain Butler invite', text: inviteText })
@@ -48,6 +49,7 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
 
   const join = async () => {
     setBusy('join'); setMsg('')
+    if (!(await account.canSwitch())) { setBusy(''); setConfirm(null); return setMsg(WAIT) }
     await ensureName()
     const { data, error } = await supabase.rpc('join_household', { p_code: code })
     setBusy(''); setConfirm(null)
@@ -61,6 +63,7 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
   }
   const leave = async () => {
     setBusy('leave'); setMsg('')
+    if (!(await account.canSwitch())) { setBusy(''); setConfirm(null); return setMsg(WAIT) }
     const { data, error } = await supabase.rpc('leave_household')
     setBusy(''); setConfirm(null)
     if (error) return setMsg(errText(error))
@@ -77,7 +80,7 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
 
   if (confirm) {
     const c = confirm === 'join'
-      ? { title: 'Switch households?', body: 'You’ll see and edit their stock, spending and shopping list. Everything you’ve entered so far stays saved in your own household — leave any time to go back to it.', label: 'Join household', go: join, danger: false }
+      ? { title: 'Switch households?', body: 'You’ll see and edit their wallets, pots, bills, stock and list. Everything you’ve entered so far stays saved in your own household — leave any time to go back to it.', label: 'Join household', go: join, danger: false }
       : confirm === 'leave'
         ? { title: 'Leave this household?', body: 'You’ll stop seeing its stock, spending and list, and go back to your own household. You can rejoin with a new code.', label: 'Leave', go: leave, danger: true }
         : { title: `Remove ${confirm.name || confirm.email}?`, body: 'They’ll lose access to this household straight away. Nothing they added is deleted.', label: 'Remove', go: () => remove(confirm), danger: true }
@@ -122,14 +125,14 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
           <div style={{ background: C.teal, padding: 16, display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' }}>
             <span style={{ ...TX.label, color: C.blush80 }}>INVITE CODE</span>
             <span style={mono(36, 500, { letterSpacing: 6, color: C.amber })}>{invite.code}</span>
-            <span style={sans(12, 400, { color: C.blush80, lineHeight: '17px' })}>Works once, for 7 days. They sign in, open Menu → Household & sharing, and enter it. They need an account first — you add them in Supabase.</span>
+            <span style={sans(12, 400, { color: C.blush80, lineHeight: '17px' })}>Works once, for 7 days. They sign in and tap Use a code during setup. If they are already set up, they find it in Settings, under Invite. They need an account first, which you add in Supabase.</span>
             <button onClick={share} style={{ ...reset, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: C.amber }}>
               <Icon name="up@18" /><span style={sans(13, 500, { color: C.ink })}>Share invite</span>
             </button>
           </div>
         ) : (
           <>
-            <span style={sans(13, 400, { color: C.ink80, lineHeight: '18px' })}>Share stock, spending and the shopping list with your partner or family. Everyone sees changes as they happen.</span>
+            <span style={sans(13, 400, { color: C.ink80, lineHeight: '18px' })}>Everyone in the household sees and can change its wallets, pots, bills, stock and list. Your Personal account stays private.</span>
             <Button variant="ink" icon="plus@18" onClick={makeInvite} disabled={busy === 'invite'}>{busy === 'invite' ? 'Creating…' : 'Create invite code'}</Button>
           </>
         )}

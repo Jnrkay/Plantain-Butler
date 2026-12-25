@@ -179,14 +179,14 @@ export default function SignIn() {
           </Button>
           {password ? (
             <button type="button" disabled={!valid || busy || cooldown > 0} onClick={send}
-              style={{ ...reset, alignSelf: 'center', ...sans(13, 500, { color: C.ink80, textDecoration: 'underline', textUnderlineOffset: 3 }) }}>
+              style={{ ...reset, alignSelf: 'center', ...sans(13, 500, { color: C.ink80 }) }}>
               Forgot it? Email me a sign-in link instead
             </button>
           ) : (
             <span style={{ ...sans(12, 400, { color: C.ink70 }), textAlign: 'center' }}>No password? Leave it blank and we’ll email you a link.</span>
           )}
           <button type="button" disabled={!valid} onClick={() => { setError(''); setCode(''); setStep(2) }}
-            style={{ ...reset, alignSelf: 'center', ...sans(13, 500, { color: valid ? C.ink80 : C.ink45, textDecoration: 'underline', textUnderlineOffset: 3 }) }}>
+            style={{ ...reset, alignSelf: 'center', ...sans(13, 500, { color: valid ? C.ink80 : C.ink45 }) }}>
             I already have a sign-in link or code
           </button>
         </form>
@@ -224,11 +224,11 @@ export default function SignIn() {
         </Field>
         {error && <div style={{ background: C.ember, padding: 12 }}><span style={sans(13, 500, { color: C.white })}>{error}</span></div>}
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-          <button type="button" onClick={() => { setStep(1); setError('') }} style={{ ...reset, ...sans(13, 500, { color: C.ink80, textDecoration: 'underline', textUnderlineOffset: 3 }) }}>
+          <button type="button" onClick={() => { setStep(1); setError('') }} style={{ ...reset, ...sans(13, 500, { color: C.ink80 }) }}>
             Use a different email
           </button>
           <button type="button" disabled={cooldown > 0 || busy} onClick={send}
-            style={{ ...reset, ...sans(13, 500, { color: cooldown ? C.ink45 : C.ink80, textDecoration: cooldown ? 'none' : 'underline', textUnderlineOffset: 3 }) }}>
+            style={{ ...reset, ...sans(13, 500, { color: cooldown ? C.ink45 : C.ink80 }) }}>
             {cooldown ? `Resend in ${cooldown}s` : 'Send a new link'}
           </button>
         </div>
