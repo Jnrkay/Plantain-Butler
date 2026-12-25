@@ -24,7 +24,7 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
 
   const me = members?.find((m) => m.is_me)
   const isOwner = me?.role === 'owner'
-  const householdName = String(profile?.name || '').trim().split(/\s+/)[0]
+  const householdName = String(profile?.name || '').trim().split(/\s+/)[0], homeName = profile?.household || ''
 
   const ensureName = async () => {
     const n = name.trim()
@@ -39,7 +39,7 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
     setInvite(data)
     markProgress?.('invited')
   }
-  const inviteText = invite && `Join my household on Plantain Butler so we share pots, bills, stock and the shopping list.\n\n1. Open https://plantain-butler.vercel.app and sign in\n2. Tap Use a code during setup. If you are already set up, open Settings and tap Invite.\n3. Enter ${invite.code}\n\n(The code works once and expires in 7 days.)`
+  const inviteText = invite && `Join ${homeName || 'my household'} on Plantain Butler so we share pots, bills, stock and the shopping list.\n\n1. Open https://plantain-butler.vercel.app and sign in\n2. Tap Use a code during setup. If you are already set up, open Settings and tap Invite.\n3. Enter ${invite.code}\n\n(The code works once and expires in 7 days.)`
   const share = async () => {
     try {
       if (navigator.share) await navigator.share({ title: 'Plantain Butler invite', text: inviteText })
@@ -98,7 +98,7 @@ export default function HouseholdSheet({ onClose, account, profile, markProgress
 
   return (
     <Sheet onClose={onClose} label="Household & sharing">
-      <SheetHeader title="Household & sharing" subtitle={householdName ? `${householdName}’s household` : 'Your household'} onClose={onClose} />
+      <SheetHeader title="Household & sharing" subtitle={homeName || (householdName ? `${householdName}’s household` : 'Your household')} onClose={onClose} />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <span style={TX.label}>PEOPLE</span>

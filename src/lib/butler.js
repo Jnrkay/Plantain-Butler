@@ -18,6 +18,8 @@ export const APP_GUIDE = `HOW PLANTAIN BUTLER WORKS (use this to answer "how do 
 - Payment texts: Settings → Payment texts → "Make my link", then follow the iPhone steps there. Without the shortcut, use Review → "Paste a text". Texts are private to the person who got them until they confirm.
 - Coming up: a calendar of bills. "Add" makes a bill (once, monthly or yearly). "Mark paid" logs the payment and moves the bill to its next date. "Top up" moves money into a pot that is short.
 - Open a pot to see its balance, bills, spending and insights. The dots at its top right open "Customise": name, monthly amount, type, categories, or merge into another pot. "New pot" and "New wallet" are the last cards on Home.
+- Savings and investments: a Savings pot holds them, with a goal if you set one. Money kept somewhere of its own (treasury bills, a mutual fund, a fixed deposit, susu) is a wallet with "Savings or investment" ticked, and its whole balance counts in the Savings pot. Add one from the Savings pot, "Add a place". When it grows, tap that wallet, then "Update value". Moving money there is a move, not spending. To save inside a wallet you already have, open the Savings pot and tap "Add money".
+- New savings pot: Home, "New pot", type Savings.
 - A wallet's balance is off: tap the wallet. If the bank's last text said something else, tap "Use it". Otherwise "Edit", type the right balance, Save.
 - House supplies is the pot for groceries and things that run out. Open it from Home. Its tabs: Home, Stock, Spend, Insights, List, Butler.
 - Scan a receipt: + → "Scan receipt" (or House supplies → QUICK ADD → Scan a receipt). Butler reads every line. Check it, choose "Paid from", then "Confirm". Stock and the shopping list update.
@@ -29,7 +31,7 @@ export const APP_GUIDE = `HOW PLANTAIN BUTLER WORKS (use this to answer "how do 
 - Attachments: the paperclip in the Butler chat sends photos (receipts, shelves, fridge, products), short videos, audio clips or PDFs. Butler looks at photos and video frames and reads what's said in audio/video. Send a receipt photo and Butler can log it for you.
 - Chat history: the clock icon at the top of the Butler tab lists past conversations (private to each person) — tap one to reopen it, or the trash icon to delete it. The pen icon starts a new chat.
 - Butler's memory: Butler remembers lasting things you tell it (diet, favourite or avoided brands, shopping habits, who's at home). The bookmark icon on the Butler tab (or "What Butler remembers" in History) shows everything it remembers; each memory is either "Household" (shared with everyone in the household) or "Only you". You can add or delete memories there, or just tell Butler "forget that".
-- Settings (tap the name at the top left of Home): switch account, People (Invite), Wallets, Bill reminders, Save a backup, Change password, Sign out.
+- Settings (tap the name at the top left of Home): switch account, rename the household, People (Invite), Wallets, Bill reminders, Save a backup, Change password, Sign out.
 - The dots at the top right of House supplies: Household profile, Household & sharing, Budgets, My stores, Dietary preferences, Export and Import backup, Clear data.
 - Invite someone: Settings → Invite → "Create invite code". It makes a 6-letter code that works once, for 7 days. The other person signs in and taps "Use a code" during setup, or Settings → Invite if they are already set up. Everyone in a household sees all of it. Nobody can see your Personal account.
 - How Butler learns: every item has a product type (e.g. "Water") and a brand (e.g. "Voltic"). Usage is tracked per type, so buying any brand restocks that type. After a type has been bought on two different days, Butler estimates how fast the household uses it, counts stock down over time (shown with ≈), predicts when it runs out and flags it as running low. Correcting a count (− / +, "That's right", or the status buttons) teaches Butler — the estimate adjusts.
@@ -44,9 +46,9 @@ export function moneyContext(m, account) {
   const gh = (n) => `GHS ${money(n)}`
   return `ACCOUNT: ${account === 'personal' ? 'Personal. Only this person can see it.' : 'Household, shared.'}
 Total balance: ${gh(m.total)}. This month: in ${gh(m.earned)}, out ${gh(m.spent)}.
-WALLETS: ${m.wallets.map((w) => `${w.name} ${w.currency} ${money(w.balance)}`).join('; ') || 'none'}
+WALLETS: ${m.wallets.map((w) => `${w.name} ${w.currency} ${money(w.balance)}${w.saves ? ' (savings)' : ''}`).join('; ') || 'none'}
 POTS:
-${m.pots.map((p) => `${p.name}: ${gh(p.balance)} left, ${gh(p.spent)} spent this month${p.plan ? `, ${gh(p.plan)} planned each month` : ''}. Categories: ${(p.kind === 'supplies' ? CATEGORIES : p.categories).join(', ') || 'none'}`).join('\n') || 'none'}
+${m.pots.map((p) => `${p.name}: ${gh(p.balance)} left, ${gh(p.spent)} spent this month${p.plan ? `, ${gh(p.plan)} planned each month` : ''}${p.goal ? `, goal ${gh(p.goal)}` : ''}. Categories: ${(p.kind === 'supplies' ? CATEGORIES : p.categories).join(', ') || 'none'}`).join('\n') || 'none'}
 BILLS: ${m.bills.map((b) => `${b.name} ${b.amount ? gh(b.amount) : ''} due ${b.due} (${b.repeats === 'once' ? 'once' : `every ${b.repeats}`}, ${m.pot(b.potId)?.name || 'no pot'}${b.short ? `, pot is ${gh(b.short)} short` : ''})`).join('; ') || 'none'}
 LATEST PAYMENTS (all pots):
 ${m.tx.slice(0, 25).map((t) => `${t.date} | ${t.in ? 'in' : 'out'} | ${t.title} | ${gh(t.base)} | ${t.in ? '-' : m.pot(t.potId)?.name || '-'}${t.category ? `, ${t.category}` : ''}`).join('\n') || 'none'}`
@@ -257,7 +259,7 @@ export async function runTool(name, input, app) {
     case 'log_payment': {
       const m = a.money?.m, amount = Number(input.amount), byName = (l, n) => (n ? l.find((x) => norm(x.name) === norm(n)) || l.find((x) => norm(x.name).includes(norm(n))) : null)
       if (!m || !(amount > 0)) return { result: 'An amount above zero is needed.' }
-      const wallet = byName(m.wallets, input.wallet) || m.wallets[0], pot = byName(m.pots, input.pot) || m.other
+      const wallet = byName(m.wallets, input.wallet) || m.payFrom[0], pot = byName(m.pots, input.pot) || m.other
       if (!wallet) return { result: 'There is no wallet yet. Ask them to add one on Home, under Wallets.' }
       if (pot?.kind === 'supplies') return { result: 'That is household shopping. Use log_purchase.' }
       const category = (pot?.categories || []).find((c) => norm(c) === norm(input.category)) || '', date = /^\d{4}-\d{2}-\d{2}$/.test(input.date || '') ? input.date : today()

@@ -7,9 +7,9 @@ import { balanceCheck } from '../lib/review'
 import { Sheet, useSheetClose } from '../components/ui'
 import { useMoney } from './ctx'
 import { Ic } from './icons'
-import { Amt, Btn, Check, Chip, CurPill, F, Flag, NumInput, Opts, Roll, Seg, Select, Suggest, example, numberOf, withCommas } from './parts'
+import { Amt, Btn, Check, Chip, CurPill, DateBox, F, Flag, NumInput, Opts, Roll, Seg, Select, Suggest, example, numberOf, withCommas } from './parts'
 import { TxRow } from './rows'
-import { DOLLAR_WALLET, WALLET_KINDS, billIdeas, catIdeas, incomeIdeas, potIdeas, spendIdeas, uniqueName, walletIdeas } from './ideas'
+import { DOLLAR_WALLET, SAVING_KINDS, SAVING_WALLET, WALLET_KINDS, billIdeas, catIdeas, incomeIdeas, potIdeas, spendIdeas, uniqueName, walletIdeas } from './ideas'
 
 const Close = () => { const close = useSheetClose(); return <button type="button" className="sq" onClick={close} aria-label="Close"><Ic k="x" /></button> }
 export function Panel({ title, children, onClose, gap = 0 }) {
@@ -29,7 +29,7 @@ function MoneySheet({ mode: start = 'out', pot, fromPot, toPot, amount, between 
   const M = useMoney(), { m, f, say } = M
   const [mode, setMode] = useState(start), [bt, setBt] = useState(between)
   const [quick, setQuick] = useState(''), [amt, setAmt] = useState(''), [what, setWhat] = useState(''), [date, setDate] = useState(today())
-  const [wid, setWid] = useState(wallet || m.wallets[0]?.id || ''), [pid, setPid] = useState(pot || ''), [cat, setCat] = useState(''), [ncat, setNcat] = useState('')
+  const [wid, setWid] = useState(wallet || m.payFrom[0]?.id || ''), [pid, setPid] = useState(pot || ''), [cat, setCat] = useState(''), [ncat, setNcat] = useState('')
   const [once, setOnce] = useState(false), [fillPots, setFill] = useState(false), [stock, setStock] = useState(null)
   const w = m.wallet(wid) || m.wallets[0], p = m.pot(pid) || m.other || m.pots[0], known = recall(m, what)
   const inWallet = (base) => str(base / (m.wallets.length ? f.rates[w.currency] : 1))
@@ -61,11 +61,11 @@ function MoneySheet({ mode: start = 'out', pot, fromPot, toPot, amount, between 
       const nc = cat === NEW ? ncat.trim() : ''
       if (cat === NEW && !nc) return say('Name the category first')
       M.spend({ title: what.trim(), amount: a, base, wallet: w, pot: p, category: nc || cat, newCategory: !!nc, oneOff: once && p.kind === 'other', date, toStock })
-    } else M.earn({ title: what.trim(), amount: a, base, wallet: w, date, fill: fillPots })
+    } else M.earn({ title: what.trim(), amount: a, base, wallet: w, date, fill: fillPots && !w.saves })
     onClose()
   }
-  const walletPick = (label) => <Select label={label} value={w?.id || ''} onChange={setWid} list={m.wallets.map((x) => [x.id, x.name + (x.currency === f.main ? '' : `, ${x.currency}`)])} />
-  const datePick = <F label="Date"><input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value || today())} /></F>
+  const walletPick = (label, list = m.wallets) => <Select label={label} value={w?.id || ''} onChange={setWid} list={(list.includes(w) || !w ? list : [w, ...list]).map((x) => [x.id, x.name + (x.currency === f.main ? '' : `, ${x.currency}`)])} />
+  const datePick = <F label="Date"><DateBox value={date} max={today()} onChange={(v) => setDate(v || today())} /></F>
   const amount1 = <F label={`Amount, ${w?.currency || f.main}`}><NumInput className="big n" value={amt} onChange={setAmt} placeholder={mode === 'out' && known ? inWallet(known.base) : '0'} /></F>
   return (
     <Panel title={{ out: 'Money out', in: 'Money in', move: 'Move money' }[mode]} onClose={onClose}>
@@ -79,7 +79,7 @@ function MoneySheet({ mode: start = 'out', pot, fromPot, toPot, amount, between 
           </>}
           <div className="g2">{amount1}<F label="What for"><input value={what} onChange={(e) => name(e.target.value)} placeholder={example(spend)} autoComplete="off" maxLength={80} /></F></div>
           {(pot || what) && <Suggest options={spend} value={what} quiet={!!known} onPick={(x) => { name(x.v); if (x.habit) setAmt(inWallet(x.habit.base)) }} />}
-          <div className="g2">{walletPick('Paid from')}<Select label="Pot" value={p?.id || ''} onChange={(v) => { setPid(v); setCat('') }} list={m.pots.map((x) => [x.id, x.name])} /></div>
+          <div className="g2">{walletPick('Paid from', m.payFrom)}<Select label="Pot" value={p?.id || ''} onChange={(v) => { setPid(v); setCat('') }} list={m.pots.map((x) => [x.id, x.name])} /></div>
           <div className="g2"><Select label="Category" value={cat} onChange={setCat} list={catList(p, 'None')} />{datePick}</div>
           {cat === NEW && <NewCategory pot={p} words={what} value={ncat} onChange={setNcat} />}
           {p?.kind === 'supplies' && <Check on={toStock} onChange={setStock}>Add it to stock</Check>}
@@ -91,7 +91,7 @@ function MoneySheet({ mode: start = 'out', pot, fromPot, toPot, amount, between 
           <div className="g2">{amount1}<F label="What is it"><input value={what} onChange={(e) => setWhat(e.target.value)} placeholder={example(income)} autoComplete="off" maxLength={80} /></F></div>
           <Suggest options={income.map((x) => ({ ...x, x: x.habit ? inWallet(x.habit.base) : '' }))} value={what} onPick={(x) => { setWhat(x.v); if (x.habit) { if (!numberOf(amt)) setAmt(inWallet(x.habit.base)); if (m.wallet(x.habit.walletId)) setWid(x.habit.walletId) } }} />
           <div className="g2">{walletPick('Wallet')}{datePick}</div>
-          {m.pots.some((x) => x.kind !== 'other' && x.plan > 0) && <Check on={fillPots} onChange={setFill}>Fill pots with monthly amounts</Check>}
+          {!w?.saves && m.pots.some((x) => x.kind !== 'other' && x.plan > 0) && <Check on={fillPots} onChange={setFill}>Fill pots with monthly amounts</Check>}
         </>
       )}
       {mode !== 'move' && early && <p>That is before you added {w.name}, so its balance stays the same.</p>}
@@ -111,7 +111,8 @@ function MovePots({ from, to, amount, onClose }) {
     const v = numberOf(amt), base = r2(f.toBase(v)), src = m.pot(a)
     if (!(v > 0)) return say('Add an amount first')
     if (a === b) return say('Pick two different pots')
-    if (base > src.balance + 0.01) return say(`Only ${f.money(src.balance)} there`)
+    const free = src.kind === 'save' ? src.aside : src.balance
+    if (base > free + 0.01) return say(src.held?.length ? `Only ${f.money(Math.max(0, free))} is set aside. The rest is in ${src.held.map((w) => w.name).join(' and ')}` : `Only ${f.money(free)} there`)
     act(() => store.update('entries', (l) => [newEntry({ kind: 'move', amount: base, base, potId: a, toPotId: b }), ...l]), `Moved ${f.money(base)}`)
     onClose()
   }
@@ -128,8 +129,8 @@ function MovePots({ from, to, amount, onClose }) {
 function MoveWallets({ from, onClose }) {
   const { m, f, say, act, store } = useMoney(), W = m.wallets
   const [a, setA] = useState(from || W[0]?.id), [b, setB] = useState(W.find((w) => w.id !== (from || W[0]?.id))?.id)
-  const [sent, setSent] = useState(''), [got, setGot] = useState('')
-  const x = m.wallet(a), y = m.wallet(b)
+  const [sent, setSent] = useState(''), [got, setGot] = useState(''), [useAside, setUseAside] = useState(true)
+  const x = m.wallet(a), y = m.wallet(b), into = !x?.saves && y?.saves ? m.pot(y.saves) : null
   if (W.length < 2 || !x || !y) return <p>Add another wallet first.</p>
   const rate = f.rates[x.currency] / f.rates[y.currency], s = numberOf(sent), g = numberOf(got)
   const change = (v) => { setSent(v); setGot(str(numberOf(v) * rate)) }
@@ -139,7 +140,9 @@ function MoveWallets({ from, onClose }) {
     if (a === b) return say('Pick two different wallets')
     if (!s || !g) return say('Add both amounts first')
     if (s > x.balance + 0.004) return say(`Only ${f.of(x.balance, x.currency)} there`)
-    act(() => store.update('entries', (l) => [newEntry({ kind: 'swap', amount: s, currency: x.currency, base: r2(s * f.rates[x.currency]), walletId: a, toWalletId: b, toAmount: g }), ...l]), `${f.of(g, y.currency)} landed in ${y.name}`)
+    // Money already set aside for savings is used first, so it isn't counted twice
+    const worth = r2(s * f.rates[x.currency]), from = into && useAside ? r2(Math.min(into.aside, worth)) : 0
+    act(() => store.update('entries', (l) => [newEntry({ kind: 'swap', amount: s, currency: x.currency, base: worth, walletId: a, toWalletId: b, toAmount: g }), ...(from > 0 ? [newEntry({ kind: 'move', amount: from, base: from, potId: into.id, toPotId: m.other?.id || null })] : []), ...l]), `${f.of(g, y.currency)} landed in ${y.name}`)
     onClose()
   }
   return (
@@ -147,6 +150,7 @@ function MoveWallets({ from, onClose }) {
       <Select label="From" value={a} onChange={(v) => swap(v, b)} list={list} /><Select label="To" value={b} onChange={(v) => swap(a, v)} list={list} />
       <div className="g2"><F label={`Sent, ${x.currency}`}><NumInput className="big n" value={sent} onChange={change} /></F><F label={`Received, ${y.currency}`}><NumInput className="big n" value={got} onChange={setGot} /></F></div>
       {s > 0 && g > 0 && x.currency !== y.currency && <p>Rate {plain(r2(rate >= 1 ? g / s : s / g))}.{Math.abs(cost) >= 0.01 && (cost > 0 ? <> Cost <span className="neg">{f.main} {plain(f.toMain(cost))}</span>.</> : ` Gain ${f.main} ${plain(f.toMain(-cost))}.`)}</p>}
+      {into?.aside > 0.004 && m.other && <Check on={useAside} onChange={setUseAside}><span>Use the <Amt>{f.money(into.aside)}</Amt> set aside in {into.name}</span></Check>}
       <div className="bs" style={{ marginTop: 20 }}><Btn onClick={save}>Move it</Btn></div>
     </>
   )
@@ -169,7 +173,7 @@ function TxSheet({ id, onClose }) {
     <Panel title={t.title || (t.in ? 'Money in' : 'Payment')} onClose={onClose}>
       <div className="rows"><div className="r"><span className="g"><b>{dayLabel(t.date, m.now)}</b><em>{who} {t.in ? 'received it' : 'paid'}{w ? `, ${w.name}` : ''}{t.store ? `, ${t.store}` : ''}</em></span><span className="a n"><Amt>{f.money(t.base)}</Amt>{t.currency !== f.main && <em><Amt>{f.of(t.amount, t.currency)}</Amt></em>}</span></div></div>
       {!shop && <><F label="Name"><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} autoComplete="off" /></F>
-        <div className="g2"><F label={`Amount, ${t.currency}`}><NumInput value={amt} onChange={setAmt} /></F><F label="Date"><input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value || t.date)} /></F></div></>}
+        <div className="g2"><F label={`Amount, ${t.currency}`}><NumInput value={amt} onChange={setAmt} /></F><F label="Date"><DateBox value={date} max={today()} onChange={(v) => setDate(v || t.date)} /></F></div></>}
       {!t.in && <><Select label="Pot" value={pid} onChange={(v) => { setPid(v); setCat('') }} list={m.pots.map((x) => [x.id, x.name])} /><Select label="Category" value={cat} onChange={setCat} list={catList(p, 'Not sorted')} />
         {cat === NEW && <NewCategory pot={p} words={title} value={ncat} onChange={setNcat} />}
         {!shop && <Check on={once} onChange={setOnce}>One-off</Check>}</>}
@@ -192,7 +196,7 @@ function BillSheet({ id, onClose }) {
         <div className="r"><Ic k="cal" /><span className="g"><b>{b.n < 0 ? `Was due ${dayLabel(b.due, m.now)}` : dayLabel(b.due, m.now)}</b><em>{REPEATS[b.repeats]}, reminds {many(m.remindDays, 'day')} before</em></span><span className="a n">{b.amount ? <Amt>{f.money(b.amount)}</Amt> : ''}</span></div>
         {p && <div className="r"><Ic k={potIcon(p)} /><span className="g"><b>{p.name}</b><em className={b.short ? 'neg' : ''}>{b.short ? <><Amt>{f.money(b.short)}</Amt> short</> : b.amount ? 'Covered' : 'Free'}</em></span><span className="a n"><Amt>{f.money(p.balance)}</Amt></span></div>}
       </div>
-      {b.amount > 0 && m.wallets.length > 1 && <Select label="Pay from" value={wid} onChange={setWid} list={m.wallets.map((w) => [w.id, `${w.name}, ${f.of(w.balance, w.currency)}`])} />}
+      {b.amount > 0 && m.payFrom.length > 1 && <Select label="Pay from" value={wid} onChange={setWid} list={m.payFrom.map((w) => [w.id, `${w.name}, ${f.of(w.balance, w.currency)}`])} />}
       <div className="bs">
         {b.short > 0 && <Btn kind="y" onClick={() => open('money', { mode: 'move', toPot: b.potId, amount: b.short })}>Top up</Btn>}
         <Btn kind={b.short > 0 ? 'o' : ''} onClick={() => { payBill(b, wid); onClose() }}>{b.amount ? 'Mark paid' : 'Done'}</Btn>
@@ -225,7 +229,7 @@ function BillForm({ id, pot, due, onClose }) {
       <Suggest options={ideas} value={name} onPick={(x) => { type(x.v); if (x.habit) setAmt(str(f.toMain(x.habit.base))) }} />
       <div className="g2">
         <F label={`Amount, ${f.main}`}><NumInput value={amt} onChange={setAmt} placeholder={known ? str(f.toMain(known.base)) : '0'} /></F>
-        <F label="Due"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></F>
+        <F label="Due"><DateBox value={date} onChange={setDate} /></F>
         <Select label="Pot" value={pid} onChange={setPid} list={m.pots.map((x) => [x.id, x.name])} />
         <Select label="Repeats" value={rep} onChange={setRep} list={Object.entries(REPEATS)} />
       </div>
@@ -247,49 +251,57 @@ function WalletSheet({ id, onClose }) {
       <div className="lr" style={{ alignItems: 'center' }}><Roll k={`view${id}`} className="n" style={{ fontSize: 40, fontWeight: 300, letterSpacing: '-.04em' }}>{text}</Roll><CurPill c={cur} onClick={() => pickCurrency(cur, setCur)} /></div>
       {check?.off && <div className="box" style={{ marginTop: 14 }}><span className="m">{check.label} said</span><div className="lr" style={{ alignItems: 'center', marginTop: 8 }}><span><b className="n" style={{ fontWeight: 500 }}><Amt>{f.of(check.said, w.currency)}</Amt></b>{localDay(check.at) === now ? ' today' : ` on ${dayLabel(localDay(check.at), now)}`}</span><Btn kind="s o" onClick={match}>Use it</Btn></div></div>}
       {l.length > 0 && <div className="rows" style={{ marginTop: 14 }}>{l.map((t) => <TxRow key={t.id} t={t} />)}</div>}
-      <div className="bs"><Btn onClick={() => open('money', { mode: 'move', between: 'wallets', wallet: id })}>Move money</Btn><Btn kind="o" onClick={() => open('walletForm', { id })}>Edit</Btn></div>
+      <div className="bs">{w.saves && <Btn onClick={() => open('walletForm', { id, value: true })}>Update value</Btn>}<Btn kind={w.saves ? 'o' : ''} onClick={() => open('money', { mode: 'move', between: 'wallets', wallet: id })}>Move money</Btn>{!w.saves && <Btn kind="o" onClick={() => open('walletForm', { id })}>Edit</Btn>}</div>
     </Panel>
   )
 }
 
-function WalletForm({ id, onClose }) {
-  const { m, say, act, store, pickCurrency, removeWallet } = useMoney(), w = m.wallet(id)
-  const [kind, setKind] = useState('Bank'), [name, setName] = useState(w?.name || ''), [cur, setCur] = useState(w?.currency || BASE), [bal, setBal] = useState(w ? str(Math.abs(w.balance)) || '0' : '')
+function WalletForm({ id, saving = false, value, onClose }) {
+  const { m, say, act, store, pickCurrency, removeWallet, markSavings } = useMoney(), w = m.wallet(id), saves = m.pots.filter((p) => p.kind === 'save')
+  const [kind, setKind] = useState(saving ? SAVING_KINDS[0] : 'Bank'), [name, setName] = useState(w?.name || ''), [cur, setCur] = useState(w?.currency || BASE), [bal, setBal] = useState(w ? str(Math.abs(w.balance)) || '0' : '')
+  const [keep, setKeep] = useState(w ? !!w.saves : !!saving), [into, setInto] = useState(w?.saves || (typeof saving === 'string' ? saving : saves[0]?.id) || '')
   const own = w || kind === 'Bank' || kind === 'Other', have = m.wallets.map((x) => x.name), ideas = w ? [] : walletIdeas(kind, cur, have)
+  const pick = (v) => { setKind(v); setCur(DOLLAR_WALLET.test(v) ? 'USD' : BASE); setKeep(SAVING_KINDS.includes(v) || (saving && !WALLET_KINDS.includes(v))) }
   const save = () => {
     const n = own ? name.trim() : uniqueName(kind, have), v = r2(numberOf(bal))
     if (!n) return say('Add a name first')
-    if (!w) act(() => store.update('wallets', (l) => [...l, newWallet({ name: n, currency: cur, opening: v, sort: Math.max(0, ...l.map((x) => x.sort + 1)) })]), `${n} added`)
+    if (!w) act(() => { const x = newWallet({ name: n, currency: cur, opening: v, sort: Math.max(0, ...m.wallets.map((y) => y.sort + 1)) }); store.update('wallets', (l) => [...l, x]); markSavings(x.id, keep, into) }, `${n} added`)
     // A corrected balance starts the count again from now; what was logged before stays as history
-    else act(() => { const same = cur === w.currency && v === r2(Math.abs(w.balance)); store.update('wallets', (l) => l.map((x) => (x.id !== w.id ? x : { ...x, name: n, ...(same ? {} : { currency: cur, opening: v, openedAt: new Date().toISOString() }) }))) }, 'Saved')
+    else act(() => { const same = cur === w.currency && v === r2(Math.abs(w.balance)); store.update('wallets', (l) => l.map((x) => (x.id !== w.id ? x : { ...x, name: n, ...(same ? {} : { currency: cur, opening: v, openedAt: new Date().toISOString() }) }))); markSavings(w.id, keep, into) }, 'Saved')
     onClose()
   }
+  const kinds = saving ? [...SAVING_KINDS, 'Other'] : [...WALLET_KINDS.slice(0, -1), ...SAVING_KINDS, 'Other']
   return (
-    <Panel title={w ? w.name : 'New wallet'} onClose={onClose}>
-      {!w && <Select first label="Wallet" value={kind} onChange={(v) => { setKind(v); setCur(DOLLAR_WALLET.test(v) ? 'USD' : BASE) }} list={WALLET_KINDS.map((n) => [n, n])} />}
-      {own && <><F label="Name" first={!!w}><input value={name} onChange={(e) => setName(e.target.value)} placeholder={example(ideas, 'Name')} autoComplete="off" maxLength={40} /></F><Suggest options={ideas} value={name} onPick={(x) => setName(x.v)} /></>}
-      <div className="f"><span className="m">Balance</span><span className="in2"><CurPill c={cur} onClick={() => pickCurrency(cur, setCur)} /><NumInput value={bal} onChange={setBal} aria-label="Balance" /></span></div>
+    <Panel title={w ? w.name : saving ? 'New savings' : 'New wallet'} onClose={onClose}>
+      {!w && <Select first label={saving ? 'Where it is' : 'Wallet'} value={kind} onChange={pick} list={kinds.map((n) => [n, n])} />}
+      {own && <><F label="Name" first={!!w}><input value={name} onChange={(e) => { setName(e.target.value); if (!w && SAVING_WALLET.test(e.target.value)) setKeep(true) }} placeholder={example(ideas, 'Name')} autoComplete="off" maxLength={40} /></F><Suggest options={ideas} value={name} onPick={(x) => setName(x.v)} /></>}
+      <div className="f"><span className="m">{value ? 'Worth now' : 'Balance'}</span><span className="in2"><CurPill c={cur} onClick={() => pickCurrency(cur, setCur)} /><NumInput value={bal} onChange={setBal} aria-label={value ? 'Worth now' : 'Balance'} autoFocus={!!value} /></span></div>
+      <Check on={keep} onChange={setKeep}>Savings or investment</Check>
+      {keep && saves.length > 1 && <Select label="Pot" value={into} onChange={setInto} list={saves.map((p) => [p.id, p.name])} />}
       <div className="bs"><Btn onClick={save}>{w ? 'Save' : 'Add'}</Btn>{w && m.wallets.length > 1 && <Btn kind="o" onClick={() => { removeWallet(w); onClose() }}>Remove</Btn>}</div>
     </Panel>
   )
 }
 
 /* ---------- pots ---------- */
-const TYPES = [['due', 'Bills'], ['plain', 'Spending']]
-function NewPotSheet({ onClose }) {
-  const { m, f, say, act, store, account, householdId } = useMoney()
-  const [name, setName] = useState(''), [plan, setPlan] = useState(''), [type, setType] = useState('plain'), ideas = potIdeas(account, m.pots.map((p) => p.name))
+const TYPES = [['due', 'Bills'], ['plain', 'Spending'], ['save', 'Savings']]
+const typed = (type) => (type === 'save' ? { kind: 'save', type: 'plain' } : { kind: 'own', type })
+function NewPotSheet({ type: start = 'plain', onClose }) {
+  const { m, f, say, act, store, account, householdId, setGoal } = useMoney()
+  const [name, setName] = useState(''), [plan, setPlan] = useState(''), [goal, setGoalText] = useState(''), [type, setType] = useState(start), ideas = potIdeas(account, m.pots.map((p) => p.name), type === 'save')
   const save = () => {
     const n = name.trim()
     if (!n) return say('Add a name first')
-    act(() => store.update('pots', (l) => [...l, newPot('own', householdId, { name: n, type, plan: r2(f.toBase(numberOf(plan))), sort: Math.max(50, ...l.map((x) => x.sort + 1)) })]), `${n} added`)
+    const p = newPot('own', householdId, { name: n, ...typed(type), plan: r2(f.toBase(numberOf(plan))), sort: Math.max(50, ...m.pots.map((x) => x.sort + 1)) })
+    act(() => { store.update('pots', (l) => [...l, p]); if (type === 'save' && numberOf(goal)) setGoal(p.id, r2(f.toBase(numberOf(goal)))) }, `${n} added`)
     onClose()
   }
   return (
     <Panel title="New pot" onClose={onClose}>
-      <div className="g2"><F label="Name" first><input value={name} onChange={(e) => setName(e.target.value)} placeholder={example(ideas, 'Name')} autoComplete="off" maxLength={24} /></F><F label={`Each month, ${f.main}`} first><NumInput value={plan} onChange={setPlan} /></F></div>
+      <div className="f" style={{ marginTop: 0 }}><span className="m">Type</span><Seg small value={type} onChange={setType} options={TYPES} label="Type" /></div>
+      <F label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder={example(ideas, 'Name')} autoComplete="off" maxLength={24} /></F>
       <Suggest options={ideas} value={name} onPick={(x) => setName(x.v)} />
-      <div className="f"><span className="m">Type</span><Seg small value={type} onChange={setType} options={TYPES} label="Type" /></div>
+      <div className={type === 'save' ? 'g2' : ''}><F label={`Each month, ${f.main}`}><NumInput value={plan} onChange={setPlan} /></F>{type === 'save' && <F label={`Goal, ${f.main}`}><NumInput value={goal} onChange={setGoalText} /></F>}</div>
       <div className="bs"><Btn onClick={save}>Add</Btn></div>
     </Panel>
   )
@@ -297,20 +309,23 @@ function NewPotSheet({ onClose }) {
 
 function TuneSheet({ id, onClose }) {
   const M = useMoney(), { m, f, say } = M, p = m.pot(id)
-  const [name, setName] = useState(p?.name || ''), [plan, setPlan] = useState(p ? str(f.toMain(p.plan)) : ''), [type, setType] = useState(p?.type), [cats, setCats] = useState(potCats(p)), [add, setAdd] = useState(''), [into, setInto] = useState('')
+  const [name, setName] = useState(p?.name || ''), [plan, setPlan] = useState(p ? str(f.toMain(p.plan)) : ''), [goal, setGoalText] = useState(p?.goal ? str(f.toMain(p.goal)) : ''), [type, setType] = useState(p?.kind === 'save' ? 'save' : p?.type), [cats, setCats] = useState(potCats(p)), [add, setAdd] = useState(''), [into, setInto] = useState('')
   if (!p) return null
-  const sup = p.kind === 'supplies', ideas = catIdeas({ ...p, categories: cats })
+  const sup = p.kind === 'supplies', ideas = catIdeas({ ...p, categories: cats }), ready = p.id.endsWith(':save'), swaps = p.kind === 'own' || p.kind === 'save'
   const more = (v) => { const n = v.trim(); if (n && !cats.some((c) => c.toLowerCase() === n.toLowerCase())) setCats([...cats, n]); setAdd('') }
+  // Reading a figure back in another currency must not nudge the one that is saved
+  const kept = (text, was) => (text === str(f.toMain(was || 0)) ? was || 0 : r2(f.toBase(numberOf(text))))
   const save = () => {
     if (!name.trim()) return say('Add a name first')
-    M.tunePot(p, { name: name.trim(), plan: plan === str(f.toMain(p.plan)) ? p.plan : r2(f.toBase(numberOf(plan))), type, categories: cats }, into)
+    M.tunePot(p, { name: name.trim(), plan: kept(plan, p.plan), categories: cats, ...(swaps ? typed(type) : { type }), ...(type === 'save' ? { goal: kept(goal, p.goal) } : {}) }, into)
     onClose()
   }
   return (
     <Panel title={`Customise ${p.name}`} onClose={onClose}>
-      <div className="g2"><F label="Name" first><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" maxLength={24} /></F><F label={`Each month, ${f.main}`} first><NumInput value={plan} onChange={setPlan} /></F></div>
+      <F label="Name" first><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" maxLength={24} /></F>
+      <div className={type === 'save' ? 'g2' : ''}><F label={`Each month, ${f.main}`}><NumInput value={plan} onChange={setPlan} /></F>{type === 'save' && <F label={`Goal, ${f.main}`}><NumInput value={goal} onChange={setGoalText} /></F>}</div>
       {!sup && <>
-        <div className="f"><span className="m">Type</span><Seg small value={type} onChange={setType} options={TYPES} label="Type" /></div>
+        {!ready && <div className="f"><span className="m">Type</span><Seg small value={type} onChange={setType} options={swaps ? TYPES : TYPES.slice(0, 2)} label="Type" /></div>}
         <div className="f"><span className="m">Categories</span><div className="chips">{cats.length ? cats.map((c) => <Chip key={c} on onClick={() => setCats(cats.filter((x) => x !== c))} aria-label={`Remove ${c}`}>{c} ×</Chip>) : <span style={{ fontSize: 14 }}>None yet</span>}</div></div>
         <form className="new" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); more(add) }}><input value={add} onChange={(e) => setAdd(e.target.value)} placeholder={example(ideas, 'Add a category')} aria-label="Add a category" autoComplete="off" maxLength={24} /><button className="btn" aria-label="Add"><Ic k="plus" s={18} /></button></form>
         <Suggest options={ideas} value={add} onPick={(x) => more(x.v)} />

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CURRENCIES } from '../lib/currencies'
-import { HIDDEN, curName } from '../lib/money'
+import { HIDDEN, M, at, curName } from '../lib/money'
 import { Ic, Tic } from './icons'
 
 export const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -102,6 +102,11 @@ export function NumInput({ value, onChange, className = '', ...p }) {
     <input ref={ref} className={className} inputMode="decimal" autoComplete="off" placeholder="0" {...p} value={withCommas(value)}
       onChange={(e) => { back.current = e.target.value.length - e.target.selectionStart; onChange(withCommas(e.target.value)) }} />
   )
+}
+// The phone's own date picker, under a date we draw ourselves so it lines up on every phone
+export function DateBox({ value, onChange, max, label }) {
+  const d = value && at(value)
+  return <span className="dbx"><span className={value ? '' : 'ph0'}>{d ? `${d.getDate()} ${M[d.getMonth()]} ${d.getFullYear()}` : 'Pick a date'}</span><Ic k="cal" s={18} /><input type="date" value={value || ''} max={max} onChange={(e) => onChange(e.target.value)} aria-label={label} /></span>
 }
 /* An entry box that knows the household: a real example in grey, and up to three taps under it */
 export function Suggest({ options, value, onPick, quiet }) {

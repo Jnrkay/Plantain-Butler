@@ -64,3 +64,25 @@ test('plain words find a pot', () => {
   const m = run(); assert.equal(E.guess(m, 'ecg prepaid').pot.id, 'h'); assert.equal(E.readLine(m, 'Paid 1,250.50 for rent').amount, 1250.5); assert.equal(E.readLine(m, 'Paid 1,250.50 for rent').title, 'Rent'); assert.equal(E.guess(m, 'zzz thing'), null)
 })
 test('hidden amounts never leak a figure', () => { const f = E.formatter({ main: 'USD', rates, hide: true }); for (const k of ['money', 'round', 'figure', 'full']) assert.ok(!/\d/.test(f[k](1234.5))); assert.equal(E.formatter({ main: 'USD', rates }).money(1100), 'USD 100') })
+
+test('a savings wallet belongs to the Savings pot, and is not free money', () => {
+  const openedAt = '2026-12-01T00:00:00Z', loggedAt = '2026-12-10T10:00:00Z', date = '2026-12-10', rates = { GHS: 1, USD: 10 }
+  const wallets = [{ id: 'bank', name: 'Bank', currency: 'GHS', opening: 5000, openedAt, sort: 0 }, { id: 'bills', name: 'Treasury bills', currency: 'USD', opening: 100, openedAt, sort: 1 }]
+  const pots = [{ id: 'save', kind: 'save', name: 'Savings', opening: 0, openedAt, categories: [], sort: 0 }, { id: 'other', kind: 'other', name: 'Everything else', opening: 0, openedAt, categories: [], sort: 1 }]
+  const see = (entries, savings = { bills: 'save' }) => E.buildMoney({ pots, wallets, entries, rates, now: '2026-12-20', savings, goals: { save: 4000 } })
+  const e = (x) => ({ title: '', currency: 'GHS', date, loggedAt, ...x })
+  let m = see([])
+  assert.equal(m.total, 6000); assert.equal(m.pot('save').balance, 1000); assert.equal(m.other.balance, 5000); assert.equal(m.pot('save').goal, 4000)
+  assert.deepEqual(m.payFrom.map((w) => w.id), ['bank'])
+  // setting 800 aside, then moving it into the treasury bills, counts it once
+  const aside = e({ id: 'a', kind: 'move', amount: 800, base: 800, potId: 'other', toPotId: 'save' })
+  m = see([aside]); assert.equal(m.pot('save').balance, 1800); assert.equal(m.pot('save').aside, 800); assert.equal(m.pot('save').added, 800)
+  m = see([aside, e({ id: 'b', kind: 'swap', amount: 800, base: 800, walletId: 'bank', toWalletId: 'bills', toAmount: 80 }), e({ id: 'c', kind: 'move', amount: 800, base: 800, potId: 'save', toPotId: 'other' })])
+  assert.equal(m.pot('save').balance, 1800); assert.equal(m.pot('save').aside, 0); assert.equal(m.pot('save').added, 800); assert.equal(m.other.balance, 4200); assert.equal(m.total, 6000); assert.equal(m.spent, 0)
+  // paid out of the savings wallet itself: gone once
+  m = see([e({ id: 'd', kind: 'out', amount: 20, currency: 'USD', base: 200, walletId: 'bills', potId: 'save' })])
+  assert.equal(m.pot('save').balance, 800); assert.equal(m.other.balance, 5000); assert.equal(m.total, 5800)
+  // not marked as savings: nothing changes from before
+  m = see([], undefined); m = E.buildMoney({ pots, wallets, entries: [], rates, now: '2026-12-20' })
+  assert.equal(m.pot('save').balance, 0); assert.equal(m.other.balance, 6000); assert.equal(m.payFrom.length, 2)
+})
