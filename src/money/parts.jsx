@@ -87,7 +87,7 @@ export const Check = ({ on, onChange, children }) => <button type="button" class
 export const Opts = ({ list }) => list.map(([v, l]) => <option key={v} value={v}>{l}</option>)
 
 /* Form fields */
-export const F = ({ label, children, first }) => <label className="f" style={first ? { marginTop: 0 } : undefined}><span className="m">{label}</span>{children}</label>
+export const F = ({ label, children, first, tip }) => <label className="f" data-tip={tip} style={first ? { marginTop: 0 } : undefined}><span className="m">{label}</span>{children}</label>
 export const Select = ({ label, value, onChange, list, first }) => <F label={label} first={first}><select value={value} onChange={(e) => onChange(e.target.value)}><Opts list={list} /></select></F>
 // Numbers take commas as they are typed, and the cursor stays where it was
 export const withCommas = (s) => {

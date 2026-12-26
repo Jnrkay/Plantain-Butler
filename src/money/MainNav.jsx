@@ -19,7 +19,7 @@ export function MainNav({ tab, onTab, onAdd, waiting }) {
   const [bare, hit] = useTaps('main')
   return (
     <Bar label="Main" kind="main" bare={bare} n={TABS.length + 1}>
-      {TABS.map(([k, l, i]) => <button type="button" key={k} className={tab === k ? 'on' : ''} aria-label={k === 'review' && waiting ? `${l}, ${waiting} waiting` : l} aria-current={tab === k ? 'page' : undefined} onClick={() => { hit(k); onTab(k) }}><Ic k={i} s={20} />{tab === k && !bare && <Tx>{l}</Tx>}{k === 'review' && waiting > 0 && <i><Tx>{waiting > 99 ? 99 : waiting}</Tx></i>}</button>)}
+      {TABS.map(([k, l, i]) => <button type="button" key={k} data-tip={k} className={tab === k ? 'on' : ''} aria-label={k === 'review' && waiting ? `${l}, ${waiting} waiting` : l} aria-current={tab === k ? 'page' : undefined} onClick={() => { hit(k); onTab(k) }}><Ic k={i} s={20} />{tab === k && !bare && <Tx>{l}</Tx>}{k === 'review' && waiting > 0 && <i><Tx>{waiting > 99 ? 99 : waiting}</Tx></i>}</button>)}
       <button type="button" className="plus" onClick={onAdd} aria-label="Add"><Ic k="plus" s={20} /></button>
     </Bar>
   )

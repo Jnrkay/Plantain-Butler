@@ -28,7 +28,7 @@ export function BillRow({ b }) {
       </button>
       {b.short > 0
         ? <Btn kind="s o" onClick={() => open('money', { mode: 'move', toPot: b.potId, amount: b.short })}>Top up</Btn>
-        : <Btn kind={`s ${b.n < 8 ? 'y' : 'o'}`} onClick={() => payBill(b)}>{b.amount ? 'Mark paid' : 'Done'}</Btn>}
+        : <Btn data-tip="pay" kind={`s ${b.n < 8 ? 'y' : 'o'}`} onClick={() => payBill(b)}>{b.amount ? 'Mark paid' : 'Done'}</Btn>}
     </div>
   )
 }

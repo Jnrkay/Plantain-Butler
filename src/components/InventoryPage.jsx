@@ -25,7 +25,7 @@ export function ItemRow({ item, onClick }) {
   const med = status === 'medium'
   return (
     <button
-      onClick={onClick}
+      data-tip="row" onClick={onClick}
       style={{ ...reset, display: 'flex', alignItems: 'center', gap: 12, height: 72, padding: '12px 16px 12px 12px', width: '100%', background: med ? C.amber : C.row }}
     >
       <Thumb icon={categoryIcon(item.category)} dark={med} />

@@ -65,7 +65,7 @@ export function TitleRow({ title, children }) {
 
 export function AddButton({ onClick, label = 'Add' }) {
   return (
-    <button aria-label={label} onClick={onClick} style={{ ...reset, ...center, width: 48, height: 48, background: C.amber }}>
+    <button data-tip="plus" aria-label={label} onClick={onClick} style={{ ...reset, ...center, width: 48, height: 48, background: C.amber }}>
       <Icon name="plus@22" />
     </button>
   )
@@ -387,7 +387,7 @@ export function Sheet({ onClose, children, gap = 16, label }) {
             tapping anywhere outside it still closes it. */}
         <div onClick={close} style={{ position: 'absolute', inset: 0, background: 'transparent' }} />
         <div
-          ref={panel}
+          ref={panel} data-tip="sheet"
           style={{
             position: 'relative', width: '100%', maxWidth: 480, maxHeight: 'calc(var(--vvh, 100dvh) - max(16px, env(safe-area-inset-top, 0px)) - 16px)', overflowY: 'auto', overscrollBehavior: 'contain',
             background: C.sheet, borderRadius: '26px 26px 0 0',

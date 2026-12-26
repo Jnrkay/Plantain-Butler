@@ -196,7 +196,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
             )}
           </div>
         </div>
-        <PaceChart tx={tx} mk={mk} budget={budget} day={day} />
+        <div data-tip={budget > 0 ? 'pace' : undefined}><PaceChart tx={tx} mk={mk} budget={budget} day={day} /></div>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
           {['01', '08', '15', '22', String(days)].map((t) => <span key={t} style={TX.label}>{t}</span>)}
         </div>
@@ -219,7 +219,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
         <SectionHead left="BY CATEGORY" right={`${byCat.length} ${byCat.length === 1 ? 'CATEGORY' : 'CATEGORIES'}`} />
         {byCat.length > 0 ? (
           <>
-            <div style={{ display: 'flex', gap: 4, height: 40 }}>
+            <div data-tip="cats" style={{ display: 'flex', gap: 4, height: 40 }}>
               {byCat.map((c, i) => {
                 const pct = (c.amount / spent) * 100
                 return (
@@ -246,7 +246,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
       {runningOut.length > 0 && (
         <section style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '24px 20px 0' }}>
           <SectionHead left="RUNNING OUT SOON" right="BUTLER ESTIMATE" />
-          <div style={{ background: C.teal, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div data-tip="soon" style={{ background: C.teal, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
             {runningOut.map((T) => (
               <button key={T.key} onClick={() => openSheet('type', { typeKey: T.key })} style={{ ...reset, display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
                 <span style={{ ...sans(14, 500, { color: C.blush }), flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{T.type}</span>
@@ -294,7 +294,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
         <SectionHead left="PRICE CHANGES" right={`${changes.length} TRACKED`} rightColor={C.ember} />
         {featured ? (
           <>
-            <div style={{ background: C.row, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div data-tip="price" style={{ background: C.row, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
                   <span style={{ ...TX.rowName, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{featured.name}</span>

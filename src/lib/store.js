@@ -495,6 +495,8 @@ export function useHouseholdStore() {
   }, [update, saveHouseholdField])
 
   // A change to one row outside the lists above (what's waiting in Review). Works offline like the rest.
+  // The same function every time: Review reloads whenever this changes
+  const waitingFor = useCallback((key) => !!queue.current[key] || !!LS2.get(QUEUE_KEY, {})[key], [])
   const patchRow = useCallback((table, id, patch) => {
     const key = `${table}:${id}`
     queue.current[key] = { t: table, op: 'patch', id, patch: { ...(queue.current[key]?.patch || {}), ...patch } }
@@ -503,7 +505,7 @@ export function useHouseholdStore() {
   }, [scheduleFlush]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const actions = {
-    patchRow, waitingFor: (key) => !!queue.current[key] || !!LS2.get(QUEUE_KEY, {})[key], otherHousehold: () => LS2.get(LINK_KEY, null), saveSettings, update, track, saveList: (key, list) => saveCollection(key)(list),
+    patchRow, waitingFor, otherHousehold: () => LS2.get(LINK_KEY, null), saveSettings, update, track, saveList: (key, list) => saveCollection(key)(list),
     saveProfile: saveHouseholdField('profile', PROFILE_KEY),
     saveBudgets: saveHouseholdField('budgets', BUDGETS_KEY),
     saveLearning: saveHouseholdField('learning', LEARNING_KEY),

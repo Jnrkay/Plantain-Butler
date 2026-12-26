@@ -5,6 +5,7 @@ import { BASE, HIDDEN, curName, dayLabel, guess, localDay, many, newEntry, newPo
 import { ruleType } from '../lib/learn'
 import { balanceCheck } from '../lib/review'
 import { supabase } from '../lib/supabase'
+import { sendFeedback } from '../lib/feedback'
 import { exportBackup } from '../components/OverflowMenu'
 import { Sheet, useSheetClose } from '../components/ui'
 import { useMoney } from './ctx'
@@ -75,8 +76,8 @@ function MoneySheet({ mode: start = 'out', pot, fromPot, toPot, amount, between 
       {mode === 'out' && (
         <>
           {!pot && <>
-            {m.supplies && <div className="bs"><Btn kind="o" icon="cam" onClick={() => M.openSheet('receipt')}>Scan receipt</Btn><Btn kind="o" icon="paste" onClick={() => M.open('paste')}>Paste a text</Btn></div>}
-            <F label="Quick entry"><input value={quick} onChange={(e) => words(e.target.value)} placeholder={spend[0] ? `${spend[0].v} ${spend[0].x || 50}`.toLowerCase() : 'fuel 200'} autoComplete="off" /></F>
+            {m.supplies && <div className="bs" data-tip="scan"><Btn kind="o" icon="cam" onClick={() => M.openSheet('receipt')}>Scan receipt</Btn><Btn kind="o" icon="paste" onClick={() => M.open('paste')}>Paste a text</Btn></div>}
+            <F label="Quick entry" tip="quick"><input value={quick} onChange={(e) => words(e.target.value)} placeholder={spend[0] ? `${spend[0].v} ${spend[0].x || 50}`.toLowerCase() : 'fuel 200'} autoComplete="off" /></F>
             <Suggest options={spend.map((x) => ({ v: x.x ? `${x.v} ${x.x}` : x.v }))} value={quick} quiet={/\d/.test(quick)} onPick={(x) => words(x.v)} />
           </>}
           <div className="g2">{amount1}<F label="What for"><input value={what} onChange={(e) => name(e.target.value)} placeholder={example(spend)} autoComplete="off" maxLength={80} /></F></div>
@@ -338,6 +339,29 @@ function TuneSheet({ id, onClose }) {
   )
 }
 
+/* ---------- feedback ---------- */
+const DRAFT = 'pb-feedback', HINTS = { Idea: 'I wish it could', Problem: 'What happened, and what you expected', Other: 'Anything at all' }
+function FeedbackSheet({ onClose }) {
+  const { say, email } = useMoney(), [type, setType] = useState('Idea'), [text, setText] = useState(() => { try { return localStorage.getItem(DRAFT) || '' } catch { return '' } }), [reply, setReply] = useState(true), [busy, setBusy] = useState(false), [msg, setMsg] = useState('')
+  // Kept until it is really sent, so a dropped connection never loses it
+  const write = (v) => { setText(v); setMsg(''); try { localStorage.setItem(DRAFT, v) } catch { /* ignore */ } }
+  const send = async () => {
+    if (!text.trim()) return setMsg('Write something first.')
+    setBusy(true); setMsg('')
+    try { await sendFeedback({ type, message: text, reply }); try { localStorage.removeItem(DRAFT) } catch { /* ignore */ } say('Sent. Thank you'); onClose() } catch (e) { setMsg(e.message); setBusy(false) }
+  }
+  return (
+    <Panel title="Send feedback" onClose={onClose}>
+      <Seg value={type} onChange={setType} label="Kind" options={[['Idea', 'Idea'], ['Problem', 'Problem'], ['Other', 'Other']]} />
+      <F label="Message"><textarea rows={5} value={text} onChange={(e) => write(e.target.value)} placeholder={HINTS[type]} maxLength={3000} /></F>
+      <Check on={reply} onChange={setReply}><span>Include my name and email, so you can reply</span></Check>
+      <p>{reply ? `We see your message, your name, ${email || 'your email'} and the kind of phone you use.` : 'We see your message and the kind of phone you use, not who sent it.'} Nothing about your money is sent.</p>
+      {msg && <p className="neg" role="alert">{msg}</p>}
+      <div className="bs"><Btn onClick={send} disabled={busy}>{busy ? 'Sending' : 'Send'}</Btn></div>
+    </Panel>
+  )
+}
+
 /* ---------- currency ---------- */
 export function CurrencySheet({ value, used = [], onPick, onClose }) {
   const [q, setQ] = useState(''), w = q.trim().toLowerCase()
@@ -463,7 +487,7 @@ function DeleteAccountSheet({ onClose }) {
   )
 }
 
-const SHEETS = { claude: ClaudeSheet, deleteAccount: DeleteAccountSheet, money: MoneySheet, tx: TxSheet, bill: BillSheet, billForm: BillForm, wallet: WalletSheet, walletForm: WalletForm, newWallet: WalletForm, newPot: NewPotSheet, tune: TuneSheet, reviewItem: ReviewSheet, paste: PasteSheet }
+const SHEETS = { feedback: FeedbackSheet, claude: ClaudeSheet, deleteAccount: DeleteAccountSheet, money: MoneySheet, tx: TxSheet, bill: BillSheet, billForm: BillForm, wallet: WalletSheet, walletForm: WalletForm, newWallet: WalletForm, newPot: NewPotSheet, tune: TuneSheet, reviewItem: ReviewSheet, paste: PasteSheet }
 export default function MoneySheets({ sheet, onClose }) {
   const S = SHEETS[sheet?.type]
   return S ? <S key={`${sheet.type}${sheet.id || ''}${sheet.n || 0}`} {...sheet} onClose={onClose} /> : null

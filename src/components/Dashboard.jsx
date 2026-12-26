@@ -111,7 +111,7 @@ export default function Dashboard({ header, profile, inventory, transactions, lo
       {/* CTA stack 23:5678 */}
       <section style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 387 }}>
         <button
-          onClick={() => openSheet('quickAdd')}
+          data-tip="quick" onClick={() => openSheet('quickAdd')}
           style={{
             ...reset, height: 172, marginBottom: -24, flexShrink: 0, background: C.amber, borderRadius: '26px 26px 0 0',
             padding: '16px 20px 36px', display: 'flex', flexDirection: 'column', width: '100%',

@@ -42,7 +42,7 @@ export function PotHero({ p }) {
   const { m, f, spent, setSpent } = useMoney(), shown = spent ? p.spent : p.balance
   return (
     <>
-      <button type="button" style={{ paddingTop: 8, display: 'block', width: '100%' }} onClick={() => setSpent(!spent)} aria-label={`${spent ? 'Total spent' : 'Balance'}, ${f.money(shown)}. Tap to switch`}>
+      <button type="button" data-tip="left" style={{ paddingTop: 8, display: 'block', width: '100%' }} onClick={() => setSpent(!spent)} aria-label={`${spent ? 'Total spent' : 'Balance'}, ${f.money(shown)}. Tap to switch`}>
         <span className="tag tap"><Tx>{spent ? `Total spent · ${MONTHS[at(m.now).getMonth()]}` : 'Balance'}</Tx><Tic k="flip" s={11} /></span>
         <span className="big1"><span>{f.main}</span><Figure k={`h${p.id}`} size={fit(f.full(p.spent), f.full(p.balance))}>{f.full(shown)}</Figure></span>
       </button>
@@ -215,7 +215,7 @@ function Insights({ p }) {
         <div className="big1" style={{ margin: 0 }}><span style={{ fontSize: 12 }}>{f.main}</span><Figure k={`i${p.id}`} size={big >= 9 ? 36 : big >= 8 ? 44 : 52} tr="-.04em">{f.full(s)}</Figure></div>
         {plan > 0 && <div style={{ textAlign: 'right', fontSize: 11, paddingBottom: 8 }}><b style={{ fontSize: 13, fontWeight: 500, display: 'block' }} className={gap < 0 ? 'neg' : ''}><Amt>{f.full(Math.abs(gap))}</Amt> {gap < 0 ? 'over' : 'under'}{mo.today ? ' pace' : ''}</b>{mo.today ? <>Pace today: <Amt>{f.round(pace)}</Amt></> : <>Plan: <Amt>{f.round(plan)}</Amt></>}</div>}
       </div>
-      <svg viewBox="0 0 350 160" width="100%" style={{ display: 'block' }} role="img" aria-label="Spending through the month against the monthly amount">
+      <svg data-tip={plan > 0 ? 'pace' : undefined} viewBox="0 0 350 160" width="100%" style={{ display: 'block' }} role="img" aria-label="Spending through the month against the monthly amount">
         {[150, 114.5, 79, 43.5, 8].map((g) => <path key={g} d={`M0 ${g}H350`} stroke="#122623" strokeOpacity=".1" />)}
         {plan > 0 && <path d={`M0 150L350 ${y(plan)}`} stroke="#122623" strokeOpacity=".45" strokeDasharray="4 4" />}
         <path d={`${line}V150H0Z`} fill="#ff4802" /><path d={line} stroke="#122623" strokeWidth="2" fill="none" /><path d={`M${x(day)} 8V150`} stroke="#122623" strokeOpacity=".3" strokeDasharray="2 3" />

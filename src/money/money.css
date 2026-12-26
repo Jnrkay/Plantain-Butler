@@ -531,3 +531,32 @@ html.pb-dark .mb .id-toast { bottom:auto; top:calc(env(safe-area-inset-top,0px) 
 .mb .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 16px; margin-top:8px; }
 .mb .kv b { font:400 13px/1.6 'PB Geist Mono',ui-monospace,monospace; }
 
+
+/* The first look round */
+.tips { position:fixed; inset:0; z-index:80; pointer-events:none; overflow:hidden; color:var(--cream); }
+.tips.onsheet { z-index:110; }
+.tips .veil { position:absolute; inset:0; background:rgba(238,239,224,.87); pointer-events:auto; }
+.tips.onsheet .veil { background:rgba(224,234,232,.87); }
+.tips .tcard { position:absolute; left:0; top:0; width:min(300px,calc(100% - 32px)); background:var(--ink); padding:16px; pointer-events:auto; outline:none; }
+.tips .tnub { position:absolute; left:0; top:0; width:14px; height:14px; background:var(--ink); }
+.tips .tnub[hidden],.tips.end .tnub { display:none; }
+.tips h4 { position:relative; font-size:18px; line-height:1.25; font-weight:500; letter-spacing:-.015em; margin:0; }
+.tips p { position:relative; font-size:15px; line-height:1.4; margin:5px 0 0; color:rgba(238,239,224,.86); text-wrap:pretty; }
+.tips.end .tcard { padding:22px 20px 16px; }
+.tips.end h4 { font-size:24px; }
+.tips.end p { margin-top:8px; }
+.tips .tpr { position:relative; display:flex; gap:5px; margin-bottom:14px; }
+.tips .tpr i { flex:1; height:2px; background:rgba(238,239,224,.3); }
+.tips .tpr i.on { background:var(--cream); }
+.tips .tb { position:relative; display:flex; justify-content:space-between; align-items:center; margin-top:12px; min-height:44px; }
+.tips.end .tb { margin-top:18px; }
+.tips .tb button { min-height:44px; font-size:15px; font-weight:500; display:flex; align-items:center; padding:0 2px; }
+.tips .tb .k { background:var(--cream); color:var(--ink); padding:0 18px; }
+.tips .tb :focus-visible { outline-color:var(--cream); }
+
+/* Everything it can do */
+.mb .fcr { padding-top:14px; padding-bottom:0; }
+.mb .r.fr { align-items:flex-start; padding:14px; }
+.mb .r.fr .g em { margin-top:3px; font-size:14px; line-height:1.4; text-wrap:pretty; }
+.mb .r.fr>svg { margin-top:1px; flex:none; }
+.mb .id-sheet .f textarea { line-height:1.4; }

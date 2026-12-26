@@ -38,7 +38,7 @@ function DailySpend({ tx, mk }) {
 export function TxnRow({ t, onClick }) {
   const sub = [(t.store || t.category || '').toUpperCase(), `×${Number(t.qty) || 1}`].filter(Boolean).join(' · ')
   return (
-    <button onClick={onClick} style={{ ...reset, display: 'flex', alignItems: 'center', gap: 12, height: 68, padding: '12px 16px 12px 12px', width: '100%', background: C.row }}>
+    <button data-tip="row" onClick={onClick} style={{ ...reset, display: 'flex', alignItems: 'center', gap: 12, height: 68, padding: '12px 16px 12px 12px', width: '100%', background: C.row }}>
       <Thumb icon={categoryIcon(t.category)} />
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span style={{ ...TX.rowName, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.item}</span>
@@ -114,7 +114,7 @@ export default function TransactionsPage({ header, transactions, saveTx, invento
             <Money value={total} size={42} tracking={-1.68} />
           </div>
         </div>
-        <DailySpend tx={monthTx} mk={mk} />
+        <div data-tip="days"><DailySpend tx={monthTx} mk={mk} /></div>
       </section>
 
       {cats.length > 0 && (

@@ -450,7 +450,7 @@ export default function AssistantPage(props) {
           <span style={{ color: C.ink, fontWeight: 500 }}>Butler</span>
         </div>
         {[['history@18', 'Chat history', () => openSheet('chats')], ['memory@18', 'What Butler remembers', () => openSheet('memories')], ['newchat@18', 'New chat', newChat]].map(([icon, label, fn]) => (
-          <button key={label} aria-label={label} title={label} onClick={fn}
+          <button key={label} data-tip={icon.split('@')[0]} aria-label={label} title={label} onClick={fn}
             style={{ ...reset, width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1px solid ${C.ink22}`, flexShrink: 0 }}>
             <Icon name={icon} />
           </button>
@@ -556,9 +556,9 @@ export default function AssistantPage(props) {
         {rec ? (
           <Recorder level={rec.level} seconds={rec.seconds} onCancel={cancelVoice} onSend={sendVoice} />
         ) : (
-          <form onSubmit={(e) => { e.preventDefault(); submit() }}
+          <form data-tip="say" onSubmit={(e) => { e.preventDefault(); submit() }}
             style={{ display: 'flex', alignItems: 'flex-end', gap: 8, minHeight: 52, padding: '6px 8px 6px 6px', background: C.composer }}>
-            <button type="button" aria-label="Attach photo, video, audio or PDF" onClick={() => fileRef.current?.click()}
+            <button type="button" data-tip="clip" aria-label="Attach photo, video, audio or PDF" onClick={() => fileRef.current?.click()}
               style={{ ...reset, width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <Icon name="clip@18" />
             </button>

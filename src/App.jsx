@@ -21,6 +21,8 @@ import Review from './money/Review'
 import Texts from './money/Texts'
 import PotPage, { potTabs } from './money/PotPage'
 import { Search, Settings, Wallets } from './money/Pages'
+import Features from './money/Features'
+import Tips from './money/Tips'
 import Setup from './money/Setup'
 import './money/money.css'
 
@@ -327,7 +329,12 @@ export default function App() {
   const chat = page === 'assistant' || (!page && !pot && !at.page && at.tab === 'butler')
   const potTab = pot && (potTabs(pot).some((t) => t[0] === at.potTab) ? at.potTab : 'home')
   const key = page ? `s:${page}` : pot ? `p:${pot.id}:${potTab}` : at.page || at.tab
-  const Page = { settings: Settings, wallets: Wallets, search: Search, texts: Texts }[at.page] || { up: ComingUp, review: Review }[at.tab] || Home
+  const Page = { settings: Settings, wallets: Wallets, search: Search, texts: Texts, features: Features }[at.page] || { up: ComingUp, review: Review }[at.tab] || Home
+
+  // Which section is on screen, for the first look round. It waits while anything else is open.
+  const kind = page ? 'supplies' : pot ? (pot.kind === 'save' ? 'save' : pot.type) : 'main', adding = money.sheet?.type === 'money' && money.sheet.mode === 'out' && !money.sheet.pot
+  const section = adding ? 'add' : chat ? 'butler' : page ? { dashboard: 'pot', inventory: 'stock', transactions: 'spend', analytics: 'insights', shopping: 'list' }[page] : pot ? (potTab === 'home' ? 'pot' : potTab) : at.page || (at.tab === 'home' && money.view === 'wallets' ? 'wal' : at.tab)
+  const waiting = !!sheet || (!!money.sheet && !adding) || !!money.picker || menuOpen || arrived || !!money.busy || !!invited() || (claude === undefined && !askedClaude.current)
 
   return (
     <MoneyCtx.Provider value={{ ...money, openSheet, switchTo: (k) => { wentTo.current = store.account; return money.switchTo(k) } }}>
@@ -346,6 +353,7 @@ export default function App() {
             : <MainNav tab={at.tab} waiting={money.inbox.rows.length} onTab={(tab) => money.go({ tab })} onAdd={() => money.open('money', { mode: 'out' })} />}
         {sheet && <Sheets sheet={sheet} onClose={closeSheet} {...data} {...actions} addTransaction={logPurchases} />}
         {overlays}
+        <Tips on={section} v={kind} wait={waiting} />
       </div>
     </MoneyCtx.Provider>
   )

@@ -10,7 +10,7 @@ function ListItem({ item, low, onToggle, onOpen }) {
   const total = (Number(item.estPrice) || 0) * qty
   const tag = done ? 'ADDED' : low ? 'LOW STOCK' : 'USUAL'
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 16, height: 64, padding: '12px 16px', background: done ? C.rowFaded : C.row }}>
+    <div data-tip="row" style={{ display: 'flex', alignItems: 'center', gap: 16, height: 64, padding: '12px 16px', background: done ? C.rowFaded : C.row }}>
       <Checkbox checked={done} onClick={onToggle} label={`${item.name} in cart`} />
       <button onClick={onOpen} style={{ ...reset, flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 16, height: '100%' }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -54,7 +54,7 @@ export default function ShoppingPage({ header, shoppingList, saveSL, genShopping
 
       {/* Auto-generate card 23:6236 */}
       <div style={{ padding: '0 20px 16px' }}>
-        <button onClick={generate} style={{ ...reset, width: '100%', background: C.amber, padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <button data-tip="gen" onClick={generate} style={{ ...reset, width: '100%', background: C.amber, padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
             <span style={TX.label}>AUTO-GENERATE</span>
             <span style={TX.label}>FROM STOCK</span>
