@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plantain Butler: know where your money goes</title>
+<meta name="description" content="Your household's money, bills and shopping, all in one app. See every wallet as one total, split money into pots, and know what's due.">
+<link rel="canonical" href="https://plantainbutler.com/">
+<meta name="theme-color" content="#005250">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Plantain Butler"><meta property="og:url" content="https://plantainbutler.com/">
+<meta property="og:title" content="Know where your money goes"><meta property="og:description" content="Your household's money, bills and shopping, all in one app.">
+<meta property="og:image" content="https://plantainbutler.com/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Plantain Butler on a phone, showing one total across four wallets"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="/lib/three.min.js"><link rel="modulepreload" href="/app.js"><link rel="modulepreload" href="/page.js">
+<style>
+@font-face{font-family:Geist;src:url(/fonts/geist.woff2) format("woff2");font-weight:100 900;font-display:swap}
+/* one screen, no scrolling. The 3D picture sits behind, the words sit on top. */
+:root{--cream:#eeefe0;--ink:#122623;--amber:#ffb200}
+html,body{margin:0;height:100%;overflow:hidden;background:#005250;overscroll-behavior:none}
+body{font-family:Geist,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+/* lvh keeps the picture still when a phone's address bar slides away */
+#stage{position:fixed;top:0;left:0;right:0;height:100vh;height:100lvh;background:radial-gradient(120% 90% at 40% 34%,#005a57,#00423f) center/cover no-repeat;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;opacity:0;transition:opacity .35s;outline-offset:-6px}
+canvas.ready{opacity:1}body[data-scene=home] canvas{cursor:grab}body[data-scene=home] canvas.drag{cursor:grabbing}body[data-scene=home] canvas.tap{cursor:pointer}
+#poster{position:absolute;max-width:none;opacity:0;pointer-events:none}#poster.in{animation:rise .8s cubic-bezier(.2,.8,.2,1) both}@keyframes rise{from{transform:translateY(9%);opacity:0}45%{opacity:1}to{transform:none;opacity:1}}
+.page{--fg:var(--cream);--btn:var(--amber);--btnfg:var(--ink);color:var(--fg);position:fixed;top:0;left:0;right:0;height:100vh;height:100svh;box-sizing:border-box;padding:28px 64px 40px;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;will-change:transform}
+.page[data-ink="1"]{--fg:var(--ink);--btn:var(--ink);--btnfg:var(--cream)}.page[hidden]{display:none}
+.page a,.page button{pointer-events:auto;color:inherit}
+a:focus-visible,button:focus-visible,canvas:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+header{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.brand{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:500;letter-spacing:-.02em}.brand img{height:44px;display:block}
+.sign{display:inline-flex;align-items:center;min-height:44px;font-size:16px;font-weight:500;text-decoration:none}
+main{display:flex;flex-direction:column;align-items:flex-start;gap:clamp(16px,2.8vh,30px)}
+h1{margin:0;font-weight:400;font-size:min(6.2vw,11.5vh);line-height:.98;letter-spacing:-.045em;white-space:nowrap}
+main p{margin:0;font-size:clamp(17px,1.45vw,22px);line-height:1.4;min-height:2.8em;max-width:31ch;text-wrap:pretty}
+.act{display:flex;align-items:center;flex-wrap:wrap;gap:14px 22px}
+.cta{display:inline-flex;align-items:center;min-height:56px;box-sizing:border-box;padding:0 28px;background:var(--btn);color:var(--btnfg)!important;font-size:17px;font-weight:500;letter-spacing:-.01em;text-decoration:none;transition:filter .2s}
+.cta:hover{filter:brightness(1.08)}.cta:active{transform:translateY(1px)}.act span{font-size:15px}
+/* the tabs double as a progress line: the active one fills while its section plays */
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 24px;gap:14px;width:min(42vw,620px)}
+nav button{appearance:none;background:none;border:0;border-radius:0;position:relative;margin:0;padding:14px 0 0;min-height:48px;display:flex;align-items:flex-start;text-align:left;font:inherit;font-size:16px;line-height:1.3;letter-spacing:-.01em;cursor:pointer;opacity:.78;transition:opacity .3s}
+nav button:hover,nav button[aria-pressed=true]{opacity:1}nav button[aria-pressed=true]{font-weight:500}
+nav button::before,nav i{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:currentColor}nav button::before{opacity:.34}nav i{transform:scaleX(0);transform-origin:left}
+nav .play{padding:0;margin:-12px -10px 0;min-height:44px;width:44px;align-items:center;justify-content:center;opacity:1}nav .play::before{display:none}.play svg{width:12px;height:12px;fill:currentColor}.play .go,.stopped .play .no{display:none}.stopped .play .go{display:block}
+#hint{position:fixed;bottom:22px;transform:translateX(-50%);white-space:nowrap;margin:0;font-size:15px;line-height:1.3;color:var(--cream);opacity:0;transition:opacity .4s;pointer-events:none}body[data-scene=home] #hint{opacity:.86;transition-delay:1.3s}body[data-scene=home].played #hint{opacity:0;transition-delay:0s}body:not(:has(canvas)) #hint{display:none}
+@media (max-width:1180px){.act span{display:none}}
+@media (max-aspect-ratio:4/5){.page{padding:12px 20px 0;justify-content:flex-start}nav{order:1;width:auto;margin-top:clamp(8px,1.4vh,16px);gap:8px}nav button{font-size:14px;padding-top:10px;min-height:44px}nav .play{margin-top:-16px}
+main{order:2;margin-top:clamp(12px,2.6vh,36px);gap:clamp(12px,2vh,26px)}h1{font-size:clamp(38px,12.1vw,92px)}main p{font-size:clamp(16px,4.2vw,26px);max-width:27ch}.cta{min-height:52px;padding:0 24px}.act span{display:none}.brand img{height:38px}.brand{font-size:18px}
+#hint{font-size:14px;width:100%;text-align:center;white-space:normal;bottom:max(18px,env(safe-area-inset-bottom))}}
+@media (max-height:520px) and (min-aspect-ratio:4/5){.page{padding:12px 32px 12px}main p,.act span{display:none}h1{font-size:min(6.2vw,14vh)}nav button{min-height:44px;padding-top:9px;font-size:14px}#hint{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation-duration:.01s!important}}
+</style>
+</head>
+<body data-scene="wallets">
+<div id="stage"><canvas id="c" tabindex="0" role="img" aria-label="A 3D phone showing Plantain Butler"></canvas></div>
+<div class="page" data-ink="0">
+<header>
+<div class="brand"><img src="tex/mark.png" alt="">Plantain Butler</div>
+<a class="sign" href="https://plantain-butler.vercel.app">Sign in</a>
+</header>
+<main>
+<h1>Know where<br>your money goes</h1>
+<p>Your household's money, bills and shopping, all in one app.</p>
+<div class="act"><a class="cta" href="https://plantain-butler.vercel.app">Create an account</a><span>Works in your browser. Nothing to download.</span></div>
+</main>
+<nav aria-label="See what it does">
+<button type="button" data-go="wallets" aria-pressed="true">Wallets<i></i></button>
+<button type="button" data-go="pots" aria-pressed="false">Pots<i></i></button>
+<button type="button" data-go="bills" aria-pressed="false">Bills<i></i></button>
+<button type="button" data-go="home" aria-pressed="false">Home<i></i></button>
+<button type="button" class="play" aria-label="Pause"><svg viewBox="0 0 12 12" aria-hidden="true"><path class="no" d="M1 0h3.4v12H1zM7.6 0H11v12H7.6z"/><path class="go" d="M1.5 0 12 6 1.5 12z"/></svg></button>
+</nav>
+</div>
+<p id="hint">Drag to spin. Tap the house, the windows or the people.</p>
+<script>
+/* Where the phone and the house stand on a screen of w by h pixels, in scene units. ctaBottom and bottom are pixels.
+   Used twice: for the picture shown straight away, and for the live 3D that takes over from it. */
+function fit(w, h, ctaBottom, bottom) {
+  const asp = w / h, land = asp > .8, H = land ? 10.8 : 10.02 / asp, W = H * asp, D = H / 2 / Math.tan(Math.PI / 12), u = h / H, under = -H / 2, clamp = (a, x, b) => Math.max(a, Math.min(b, x))
+  if (land) {
+    const k = Math.min(1, W / 16.6), x = Math.min((.235 + (1 - k) * .22) * W, 6.2), low = (1 - k) * 2, hs = Math.min(.96, W * .45 / 9)
+    return {land, H, W, D, u, more: 0, house: {hs, hx: Math.min(W / 2 - 4.5 * hs - .45, 6.4), hy: .36},
+      poses: {wallets: [x, -2.05 - low, 1.4 * k, -.1, -.36, .05], pots: [x, -2.05 - low, 1.4 * k, -.14, .3, -.04], bills: [x, -1.75 - low, 1.5 * k, -.24, -.24, .03], home: [x, under - 6.3, 1.3, -.7, .5, .22]}}
+  }
+  const top = H / 2 - (ctaBottom + 22) / u, room = (bottom - ctaBottom - 22) / u, S = clamp(1.25, room / 4.9, 1.74), y = top - 4.36 * S - .3, bot = H / 2 - (bottom - 50) / u, hs = Math.min((W - .5) / 9, (top - bot) / 6.6)
+  return {land, H, W, D, u, more: clamp(0, 590 - room / S * 100, 190), house: {hs, hx: 0, hy: (top + bot) / 2 + .55 * hs},
+    poses: {wallets: [0, y, S, -.1, -.3, .05], pots: [0, y, S, -.12, .26, -.04], bills: [0, y, S, -.18, -.2, .03], home: [0, under - 4.4 * S - .9, S, -.7, .5, .22]}}
+}
+/* a picture of the phone, so nobody waits for the 3D to load */
+if (!location.hash || location.hash === '#wallets') {
+  const stage = document.getElementById('stage'), img = new Image(), set = () => {
+    const w = stage.clientWidth, h = stage.clientHeight, f = fit(w, h, document.querySelector('.cta').getBoundingClientRect().bottom, document.querySelector('.page').clientHeight), [x, y, s] = f.poses.wallets, z = s * f.u
+    img.style.cssText = `left:${w / 2 + x * f.u - 3 * z}px;top:${h / 2 - y * f.u - 4.7 * z}px;width:${6 * z}px;height:${9.4 * z}px`; return f
+  }
+  img.id = 'poster'; img.alt = ''; img.fetchPriority = 'high'; img.onload = () => { set(); img.classList.add('in') }; img.src = set().land ? 'tex/poster_wide.webp' : 'tex/poster_tall.webp'; stage.prepend(img); addEventListener('resize', set); document.fonts?.ready.then(set)
+}
+</script>
+<noscript><style>canvas,nav{display:none}</style></noscript>
+<script type="module" src="page.js"></script>
+</body>
+</html>
