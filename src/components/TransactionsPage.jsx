@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { C, TX, sans, mono, TAB_CLEARANCE } from '../lib/theme'
 import { today, monthKey } from '../lib/utils'
-import { availableMonths, daysInMonth, dateGroupLabel, shortDate, monthTitle, txInMonth, lineTotal, sum, money, categoryIcon, withQty } from '../lib/derive'
+import { availableMonths, daysInMonth, dateGroupLabel, shortDate, monthTitle, txInMonth, lineTotal, sum, money, categoryIcon } from '../lib/derive'
 import { Header, TitleRow, AddButton, Tag, Money, Chip, ChipRow, Thumb, LabelRow, reset } from './ui'
 import { findItem } from '../lib/learn'
 
@@ -49,7 +49,7 @@ export function TxnRow({ t, onClick }) {
   )
 }
 
-export default function TransactionsPage({ header, transactions, saveTx, inventory, saveInv, openSheet }) {
+export default function TransactionsPage({ header, transactions, inventory, openSheet, removePurchase, money: cash }) {
   const [mk, setMk] = useState(monthKey(today()))
   const [cat, setCat] = useState(null)
   const months = availableMonths(transactions)
@@ -78,10 +78,7 @@ export default function TransactionsPage({ header, transactions, saveTx, invento
       title: 'Delete transaction?',
       body: `${t.item} · GHS ${money(lineTotal(t))} on ${shortDate(t.date)}. ${takeOff ? `This also takes ${takeOff} off your stock.` : 'Stock levels won’t change.'}`,
       confirmLabel: 'Delete',
-      onConfirm: () => {
-        saveTx(transactions.filter((x) => x.id !== t.id))
-        if (takeOff) saveInv(inventory.map((i) => (i.id === inv.id ? withQty(i, (Number(i.qty) || 0) - takeOff) : i)))
-      },
+      onConfirm: () => removePurchase(t),
     })
   }
 
@@ -129,7 +126,7 @@ export default function TransactionsPage({ header, transactions, saveTx, invento
         {groups.map((g) => (
           <div key={g.date} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <LabelRow left={dateGroupLabel(g.date)} right={`GHS ${money(sum(g.items, lineTotal))}`} style={{ padding: '0 4px 4px' }} />
-            {g.items.map((t) => <TxnRow key={t.id} t={t} onClick={() => confirmDelete(t)} />)}
+            {g.items.map((t) => <TxnRow key={t.id} t={t} onClick={() => (t.payment ? cash.open('tx', { id: t.id }) : confirmDelete(t))} />)}
           </div>
         ))}
         {groups.length === 0 && (

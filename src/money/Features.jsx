@@ -11,7 +11,8 @@ const LIST = [
     ['wallet', 'One total', 'Every wallet added up. Tap the number to see what you have spent this month instead.', 'home'],
     ['wallet', 'Wallets', 'Bank, mobile money, cash, savings or anything else. Add as many as you have.', 'wallets'],
     ['swap', 'Any currency', 'Each wallet keeps its own currency. Your total is converted to the one you pick.', 'wallets'],
-    ['swap', 'Move money', 'Between pots, or between wallets.', 'move'],
+    ['swap', 'Move money', 'Between pots, between wallets, or between Household and Personal.', 'move'],
+    ['file', 'Import history', 'Bring in old payments from another app, a bank or mobile money statement, or a photo of a notebook. Your balances stay the same.', 'import'],
     ['chart@18', 'Money in and out', 'A chart for this month, a year or all time. Drag along it to see each point.', 'report'],
     ['eye', 'Hide amounts', 'Tap the eye at the top before someone looks over your shoulder.', 'home'],
     ['find', 'Search', 'Find any payment by name, shop, pot or amount.', 'search'],
@@ -21,8 +22,9 @@ const LIST = [
     ['bills', 'Three types', 'Bills tracks what is due. Spending tracks what you spend. Savings grows towards a goal.', 'newPot'],
     ['save', 'Savings and goals', 'Set a goal, and see where the money sits, like treasury bills, a mutual fund or susu.', 'save'],
     ['box@18', 'Stock', 'See what you have at home, and what is running low.', 'inventory'],
-    ['cart@18', 'Shopping list', 'Written from what is low, with a cost based on the last prices you paid.', 'shopping'],
+    ['cart@18', 'Shopping list', 'Written from what is low, with a cost based on the last prices you paid. Tick as you shop, then log it all as bought.', 'shopping'],
     ['chart@18', 'Insights', 'Whether you are on pace, where the money goes and what got more expensive.', 'analytics'],
+    ['ok', 'Sorting', 'When a name keeps coming up with no category, the pot asks you once and puts it on all of them.', 'spend'],
     ['tune', 'Join pots', 'Fold one pot into another, and everything in it moves too. Pick "Merge into" under the dots inside a pot.', 'tune'],
   ]],
   ['Bills', [
@@ -30,6 +32,7 @@ const LIST = [
     ['bell', 'Reminders', 'A pot turns amber one, three or seven days before a bill. You choose in Settings.', 'settings'],
     ['wallet', 'Short warnings', 'If a pot cannot cover a bill, you see how much is missing and can top it up.', 'up'],
     ['cal', 'Repeats', 'Monthly, yearly or once. Mark one paid and the next is set for you.', 'newBill'],
+    ['ok', 'Spots what is regular', 'Pay the same thing three months running and it offers to make it a bill.', 'up'],
   ]],
   ['Adding payments', [
     ['plus', 'Quick entry', 'Type "fuel 400" and it fills in the amount and picks the pot.', 'add'],
@@ -40,9 +43,10 @@ const LIST = [
     ['pen', 'Fix anything', 'Open any payment to change its pot or category, or delete it. Undo is there if you slip.', 'spend'],
     ['receipt@18', 'One-offs', 'Mark a rare cost so it does not throw off your usual spending.', 'spend'],
   ]],
-  ['Your butler', [
+  ['Your butlers', [
     ['chat', 'Ask anything', 'What is left, what is due, where you can cut back.', 'butler'],
-    ['ok', 'Get things done', 'It can log payments, add to your list and update your stock. Every change has an Undo.', 'butler'],
+    ['chat', 'One in every pot', 'Each pot has a butler that only looks after that pot, with chats of its own.', 'potButler'],
+    ['ok', 'Get things done', 'It can log payments, change what a pot gets each month, add to your list and update your stock. Every change has an Undo.', 'butler'],
     ['cam', 'Photos and files', 'Send a receipt, a photo of your fridge, a video or a PDF.', 'butler'],
     ['memory@18', 'It remembers', 'Paydays, brands, sizes. See everything it knows and delete what you like.', 'memories'],
     ['pen', 'Name them', 'Give each butler a name of its own.', 'names'],
@@ -67,7 +71,7 @@ export default function Features() {
   const to = {
     home: () => { setView('pots'); setSpent(false); go({ tab: 'home' }) },
     report: () => { go({ tab: 'home' }); setTimeout(() => window.scrollTo(0, document.documentElement.scrollHeight), 60) },
-    move: () => open('money', { mode: 'move' }), add: () => open('money', { mode: 'out' }), newPot: () => open('newPot'), newBill: () => open('billForm'), paste: () => open('paste'), claude: () => open('claude'), names: () => open('names'),
+    move: () => open('money', { mode: 'move' }), add: () => open('money', { mode: 'out' }), newPot: () => open('newPot'), newBill: () => open('billForm'), paste: () => open('paste'), claude: () => open('claude'), names: () => open('names'), import: () => open('import'), potButler: () => go({ pot: spending.id, tab: 'butler' }),
     save: () => (saving ? go({ pot: saving.id }) : open('newPot', { type: 'save' })), tune: () => open('tune', { id: own?.id }), spend: () => go({ pot: spending.id, tab: 'spend' }),
     inventory: () => openPot(sup.id, 'inventory'), shopping: () => openPot(sup.id, 'shopping'), analytics: () => (sup ? openPot(sup.id, 'analytics') : go({ pot: spending.id, tab: 'insights' })),
     up: () => go({ tab: 'up' }), review: () => go({ tab: 'review' }), butler: () => go({ tab: 'butler' }), receipt: () => openSheet('receipt'), memories: () => openSheet('memories'), chats: () => openSheet('chats'), invite: () => openSheet('household'),

@@ -104,7 +104,7 @@ function SectionHead({ left, right, rightColor }) {
   )
 }
 
-export default function AnalyticsPage({ header, transactions, profile, openSheet, model, money: { butlerName } }) {
+export default function AnalyticsPage({ header, transactions, profile, openSheet, model, money: { butlerName, m } }) {
   const [view, setView] = useState('types')
   const [showAll, setShowAll] = useState(false)
   const [mk, setMk] = useState(monthKey(today()))
@@ -129,7 +129,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
   // Spend by product type and by brand for the selected month
   const byType = useMemo(() => {
     const m = {}
-    tx.forEach((t) => {
+    tx.filter((t) => !t.payment).forEach((t) => {
       const k = typeKey(typeOf(t))
       const e = (m[k] ||= { key: k, name: typeOf(t), amount: 0, brands: new Set() })
       e.amount += lineTotal(t); e.brands.add(brandOf(t) || 'Unbranded')
@@ -138,7 +138,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
   }, [tx])
   const byBrand = useMemo(() => {
     const m = {}
-    tx.forEach((t) => {
+    tx.filter((t) => !t.payment).forEach((t) => {
       const b = brandOf(t)
       if (!b) return
       const e = (m[b.toLowerCase()] ||= { name: b, amount: 0, units: 0, types: {} })
@@ -153,7 +153,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
   const productRows = (view === 'types' ? byType : byBrand)
   const shownRows = showAll ? productRows : productRows.slice(0, 6)
 
-  const changes = useMemo(() => priceChanges(transactions), [transactions])
+  const changes = useMemo(() => priceChanges(transactions.filter((t) => !t.payment)), [transactions])
   const featured = changes[0]
   const series = featured ? monthlyPriceSeries(featured.purchases, monthKey(today())) : []
 
@@ -245,7 +245,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
       {/* Butler's learning: what runs out soon */}
       {runningOut.length > 0 && (
         <section style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '24px 20px 0' }}>
-          <SectionHead left="RUNNING OUT SOON" right={`${butlerName(true).toUpperCase()} ESTIMATE`} />
+          <SectionHead left="RUNNING OUT SOON" right={`${butlerName(m.supplies?.id).toUpperCase()} ESTIMATE`} />
           <div data-tip="soon" style={{ background: C.teal, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
             {runningOut.map((T) => (
               <button key={T.key} onClick={() => openSheet('type', { typeKey: T.key })} style={{ ...reset, display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
@@ -280,7 +280,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
             </button>
           )
         }) : (
-          <span style={TX.small}>{view === 'brands' ? 'No brands recorded yet — Butler picks them up from receipts and item names.' : `No spending logged for ${monthShort(mk)}.`}</span>
+          <span style={TX.small}>{view === 'brands' ? 'No brands recorded yet — Butler picks them up from receipts and item names.' : tx.length ? 'These payments do not say what was bought.' : `No spending logged for ${monthShort(mk)}.`}</span>
         )}
         {productRows.length > 6 && (
           <button onClick={() => setShowAll(!showAll)} style={{ ...reset, alignSelf: 'flex-start', ...sans(13, 500, { color: C.ink }) }}>

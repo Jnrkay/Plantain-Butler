@@ -11,6 +11,7 @@ import { systemPrompt, toolsFor, runTool } from '../lib/butler'
 import { typeOf, typeKey, daysLeftLabel } from '../lib/learn'
 
 const MAIN_CHIPS = ['What is due this week?', 'How is this month going?', 'What can you do?']
+const POT_CHIPS = { due: ['What is due next?', 'Is there enough for the bills?', 'What did we spend this month?'], save: ['How close is the goal?', 'What went in this month?', 'What should we add each month?'], plain: ['Where did it go this month?', 'This month vs last', 'Where can we cut back?'] }
 const CHIPS = ['What can you do?', 'What’s running low?', 'This month vs last', 'How do I share with my family?']
 
 // Minimal formatting for model replies: paragraphs, line breaks, **bold**
@@ -39,7 +40,10 @@ function ButlerBubble({ children, label }) {
 
 // Chats saved before a fix could be missing Butler's replies in what's shown, though the
 // replies were kept in the conversation itself. Rebuild the view from that when they differ.
-function repairFeed(feed, messages) {
+const UNDID = '(I tapped Undo — your last changes were reverted.)'
+function repairFeed(feed, all) {
+  // Undo leaves a note for Butler that was never shown as a message
+  const messages = all.filter((m, i) => m.content !== UNDID && all[i - 1]?.content !== UNDID)
   const textOf = (c) => (typeof c === 'string' ? c : (c || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n')).trim()
   const replies = messages.filter((m) => m.role === 'assistant' && textOf(m.content) && textOf(m.content) !== '…')
   if (feed.filter((f) => f.kind === 'butler').length >= replies.length) return feed
@@ -131,7 +135,7 @@ function Typing() {
 }
 
 export default function AssistantPage(props) {
-  const { header, transactions, inventory, profile, shoppingList, addToShoppingList, lowStock, account, model, markProgress, butler, chatId, setChatId, openSheet, refreshChats } = props
+  const { header, transactions, inventory, profile, shoppingList, addToShoppingList, lowStock, account, model, markProgress, butler, chatId, setChatId, openSheet, refreshChats, room } = props
   // The open conversation: shown instantly from this phone's cache, then from the account
   const cached = (() => { try { const v = JSON.parse(localStorage.getItem(CHAT_CACHE)); return v && v.id === chatId ? v : null } catch { return null } })()
   const [feed, setFeedState] = useState(() => repairFeed(cached?.feed || [], cached?.messages || [])) // what's shown: user / butler / action / memory / error
@@ -193,10 +197,20 @@ export default function AssistantPage(props) {
       .finally(() => live && setLoadingChat(false))
     return () => { live = false }
   }, [chatId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Opening a pot's butler again brings back its last chat, even when this phone last showed another
+  useEffect(() => {
+    if (!chatId || cached) return
+    let live = true
+    setLoadingChat(true)
+    butler.loadChat(chatId).then((c) => { if (live && c && chatRef.current === chatId && !feedRef.current.length) { setFeed(repairFeed(c.feed, c.messages || [])); setApi(c.messages || []) } }, () => {}).finally(() => live && setLoadingChat(false))
+    return () => { live = false }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // A question another butler passed on
+  useEffect(() => { if (props.ask) { const q = props.ask; props.asked(); send(q) } }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }) }, [feed, loading, suggestion])
 
   const mk = monthKey(today())
-  const monthTx = txInMonth(transactions, mk)
+  const monthTx = txInMonth(props.spending || transactions, mk)
   const spent = sum(monthTx, lineTotal)
   const budget = monthlyBudget(profile)
   const firstName = String(account?.name || profile?.name || '').trim().split(/\s+/)[0]
@@ -206,20 +220,26 @@ export default function AssistantPage(props) {
     monthTx.forEach((t) => { const c = t.category || 'Other'; m[c] = (m[c] || 0) + lineTotal(t) })
     return Object.entries(m).sort((a, b) => b[1] - a[1])
   }, [monthTx])
-  // From the main bar Butler talks about all the money; inside House supplies, about shopping
-  const all = props.money, whole = !header.back, butlerName = all.butlerName(!whole), own = butlerName !== 'Butler'
-  const byPot = whole ? all.m.pots.filter((p) => p.spent > 0).map((p) => [p.name, p.spent]).sort((a, b) => b[1] - a[1]) : []
-  const [top1, top2] = whole ? byPot : cats
-  const lack = whole && all.m.bills.find((b) => b.short > 0 && b.n <= 30)
+  // The main butler talks about all the money; the one in House supplies, about shopping; the others, about their pot
+  const all = props.money, shop = room?.kind === 'supplies', whole = !shop, pot = shop ? null : room, butlerName = all.butlerName(room?.id), own = butlerName !== 'Butler'
+  const tally = (l, k) => Object.entries(l.reduce((o, x) => { const n = k(x); if (n) o[n] = (o[n] || 0) + x.base; return o }, {})).sort((a, b) => b[1] - a[1])
+  const [top1, top2] = shop ? cats : pot ? tally(pot.month, (t) => t.category) : all.m.pots.filter((p) => p.spent > 0).map((p) => [p.name, p.spent]).sort((a, b) => b[1] - a[1])
 
   const hello = `${greeting()}${firstName ? `, ${firstName}` : ''}.`
-  const introText = whole
-    ? `${hello} ${all.m.spent ? `You spent ${all.f.money(all.m.spent)} this month${top1 ? `, most of it from ${top1[0]}` : ''}.` : 'Nothing spent this month yet.'}${lack ? ` ${all.m.pot(lack.potId).name} is ${all.f.money(lack.short)} short for ${lack.name}.` : ''} Ask me anything, or tell me what to add.`
-    : `${hello} You spent GHS ${money(spent)} on shopping this month${budget ? `, ${((spent / budget) * 100).toFixed(1)}% of the budget` : ''}.${top1 ? ` ${top1[0]} ${top1[0].endsWith('s') ? 'lead' : 'leads'}.` : ''} Ask me anything, or tell me what to add.`
+  const more = pot ? `Ask me about ${pot.name}, or tell me what to add.` : 'Ask me anything, or tell me what to add.'
+  const introText = pot
+    ? `${hello} ${all.f.money(pot.balance)} ${pot.kind === 'save' ? 'saved' : 'left'} in ${pot.name}.${pot.kind === 'save' ? (pot.goal > pot.balance ? ` ${all.f.money(pot.goal - pot.balance)} to go.` : '') : pot.spent ? ` You spent ${all.f.money(pot.spent)} this month${pot.plan ? `, ${Math.round((pot.spent / pot.plan) * 100)}% of ${all.f.money(pot.plan)}` : ''}.` : ' Nothing spent this month yet.'} ${more}`
+    : whole
+      ? `${hello} ${all.m.spent ? `You spent ${all.f.money(all.m.spent)} this month${top1 ? `, most of it from ${top1[0]}` : ''}.` : 'Nothing spent this month yet.'} ${more}`
+      : `${hello} You spent GHS ${money(spent)} on shopping this month${budget ? `, ${((spent / budget) * 100).toFixed(1)}% of the budget` : ''}.${top1 ? ` ${top1[0]} ${top1[0].endsWith('s') ? 'lead' : 'leads'}.` : ''} ${more}`
+
+  // The one thing worth doing now: a bill that is due and covered, or a pot that is short
+  const near = whole ? (pot ? pot.bills : all.m.bills).filter((b) => b.amount) : [], due = near.find((b) => b.n <= all.m.remindDays && !b.short), lack = near.find((b) => b.n <= 30 && b.short), needs = suggestion === 'open' ? due || lack : null
+  const when = needs && (needs.n < 0 ? `was due ${all.dayLabel(needs.due, all.m.now)}` : `is due ${needs.n === 0 ? 'today' : needs.n === 1 ? 'tomorrow' : all.dayLabel(needs.due, all.m.now)}`)
 
   // Proactive nudge from the learning model: the most urgent type that isn't on the list yet
   const listTypes = new Set(shoppingList.filter((s) => !s.checked).map((s) => typeKey(typeOf({ name: s.name, productType: s.productType }))))
-  const lowItem = (lowStock || []).filter((i) => !listTypes.has(typeKey(typeOf(i))))
+  const lowItem = (pot || needs ? [] : lowStock || []).filter((i) => !listTypes.has(typeKey(typeOf(i))))
     .sort((a, b) => (a._model?.daysLeft ?? 99) - (b._model?.daysLeft ?? 99))[0]
   const T = lowItem?._model
   const suggestionText = lowItem && (T?.learned
@@ -231,16 +251,16 @@ export default function AssistantPage(props) {
   const snapshot = () => {
     const p = latest.current
     const strip = (list) => list.map((i) => Object.fromEntries(Object.entries(i).filter(([k]) => !k.startsWith('_'))))
-    return { inventory: strip(p.inventory), transactions: p.transactions, shoppingList: p.shoppingList, profile: p.profile, learning: p.learning, entries: p.money.store.entries }
+    return { inventory: strip(p.inventory), transactions: p.transactions, shoppingList: p.shoppingList, profile: p.profile, learning: p.learning, entries: p.money.store.entries, pots: p.money.store.pots }
   }
   const undo = (undoId) => {
     const snap = undos.current[undoId]
     if (!snap) return
     const p = latest.current
-    p.saveInv(snap.inventory); p.saveTx(snap.transactions); p.saveSL(snap.shoppingList); p.saveProfile(snap.profile); p.saveLearning?.(snap.learning); p.money.store.saveList('entries', snap.entries)
+    p.saveInv(snap.inventory); p.saveTx(snap.transactions); p.saveSL(snap.shoppingList); p.saveProfile(snap.profile); p.saveLearning?.(snap.learning); p.money.store.saveList('entries', snap.entries); p.money.store.saveList('pots', snap.pots)
     delete undos.current[undoId]
     setFeed((f) => f.map((x) => (x.undoId === undoId ? { ...x, undone: true } : x)))
-    setApi((m) => [...m, { role: 'user', content: '(I tapped Undo — your last changes were reverted.)' }, { role: 'assistant', content: 'Okay, I’ve put things back as they were.' }])
+    setApi((m) => [...m, { role: 'user', content: UNDID }, { role: 'assistant', content: 'Okay, I’ve put things back as they were.' }])
   }
 
   // Keep history valid for the API: start on a plain user message, don't split tool call/result pairs
@@ -309,10 +329,10 @@ export default function AssistantPage(props) {
       for (let round = 0; round < 5; round++) {
         const p = latest.current
         const data = await callButler({
-          max_tokens: 1200, tools: toolsFor(p.money.account),
+          max_tokens: 1200, tools: toolsFor(p.money.account, p.room),
           system: systemPrompt({
             profile: p.profile, transactions: p.transactions, inventory: p.inventory, shoppingList: p.shoppingList, model: p.model, name: p.account?.name,
-            memories: p.butler?.memories, userId: p.butler?.userId, recentChats: p.recentChats, money: p.money.m, account: p.money.account, butler: p.money.butlerName(!!p.header.back),
+            memories: p.butler?.memories, userId: p.butler?.userId, recentChats: p.recentChats, money: p.money.m, account: p.money.account, butler: p.money.butlerName(p.room?.id), room: p.room && p.money.m.pot(p.room.id),
           }),
           messages: trimmed(sanitize(lighten(msgs))),
         })
@@ -324,11 +344,12 @@ export default function AssistantPage(props) {
         if (!uses.length) break
         const results = []
         for (const u of uses) {
-          if (!changed && !['find_purchases', 'open_screen', 'remember', 'forget', 'recall_conversations'].includes(u.name)) { undos.current[undoId] = snapshot(); changed = true }
+          if (!changed && !['find_purchases', 'open_screen', 'remember', 'forget', 'recall_conversations', 'pass_on'].includes(u.name)) { undos.current[undoId] = snapshot(); changed = true }
           let r
           try { r = await runTool(u.name, u.input || {}, () => ({ ...latest.current, chatId: chatRef.current })) } catch (e) { r = { result: `Failed: ${e.message}` } }
           if (r.mutated) await new Promise((res) => setTimeout(res, 80)) // let the app apply the change before the next step
           if (r.memory) push({ kind: 'memory', text: r.memory.fact, memoryId: r.memory.id, scope: r.memory.scope })
+          else if (r.passed) push({ kind: 'pass', text: r.passed })
           else if (r.summary) push({ kind: 'action', text: r.summary, undoId: u.name === 'forget' ? null : undoId })
           results.push({ type: 'tool_result', tool_use_id: u.id, content: r.result || 'Done.' })
         }
@@ -346,7 +367,7 @@ export default function AssistantPage(props) {
       // Save the conversation to the account (private to this person)
       try {
         const first = feedRef.current.find((x) => x.kind === 'user')
-        const id = await butler.saveChat({ id: chatRef.current, title: chatTitle(first?.text || trimmedText || (atts[0] ? `${atts[0].kind[0].toUpperCase()}${atts[0].kind.slice(1)}: ${atts[0].name}` : '')), messages: msgs, feed: feedRef.current })
+        const id = await butler.saveChat({ id: chatRef.current, title: chatTitle(first?.text || trimmedText || (atts[0] ? `${atts[0].kind[0].toUpperCase()}${atts[0].kind.slice(1)}: ${atts[0].name}` : '')), messages: msgs, feed: feedRef.current, pot: room?.id || null })
         if (id && id !== chatRef.current) { chatRef.current = id; setChatId(id) }
         refreshChats?.()
       } catch { /* saved locally; will retry with the next message */ }
@@ -460,7 +481,7 @@ export default function AssistantPage(props) {
 
       {/* Conversation 23:6332 */}
       <div ref={scrollRef} className="pb-noscroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, padding: '0 20px 8px' }}>
-        <ButlerBubble label={own ? butlerName : 'Plantain Butler'}>
+        <ButlerBubble label={own ? butlerName : pot ? `${pot.name} butler` : 'Plantain Butler'}>
           <p style={sans(14, 400, { lineHeight: '20px', color: C.blush })}>{introText}</p>
           {top1 && (
             <>
@@ -473,7 +494,23 @@ export default function AssistantPage(props) {
           )}
         </ButlerBubble>
 
-        {lowItem && suggestion !== 'dismissed' && (
+        {needs && (
+          <ButlerBubble>
+            <p style={sans(14, 400, { lineHeight: '20px', color: C.blush })}>
+              {needs.name}, {all.f.money(needs.amount)}, {when}. {needs.short ? `${all.m.pot(needs.potId).name} is ${all.f.money(needs.short)} short. Top it up?` : 'The money is there. Paid it?'}
+            </p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={() => { if (needs.short) all.open('money', { mode: 'move', toPot: needs.potId, amount: needs.short }); else { all.payBill(needs); setSuggestion('done') } }} style={{ ...reset, padding: '8px 16px', background: C.amber }}>
+                <span style={sans(13, 500, { color: C.ink })}>{needs.short ? 'Top up' : 'Mark paid'}</span>
+              </button>
+              <button onClick={() => setSuggestion('dismissed')} style={{ ...reset, padding: '8px 16px', border: `1px solid ${C.blush35}` }}>
+                <span style={sans(13, 500, { color: C.blush })}>Not now</span>
+              </button>
+            </div>
+          </ButlerBubble>
+        )}
+
+        {lowItem && (suggestion === 'open' || suggestion === 'added') && (
           <ButlerBubble>
             <p style={sans(14, 400, { lineHeight: '20px', color: C.blush })}>
               {suggestion === 'added' ? `Done — ${lowItem.name} is on your list.` : suggestionText}
@@ -514,6 +551,11 @@ export default function AssistantPage(props) {
               {!m.forgotten && <button onClick={() => forgetMemory(m)} style={{ ...reset, ...sans(13, 500, { color: C.ink }), flexShrink: 0 }}>Forget</button>}
             </div>
           )
+          if (m.kind === 'pass') return (
+            <button key={m.id} className="pb-msg" onClick={() => props.passOn(m.text)} style={{ ...reset, padding: '10px 12px', border: `1px solid ${C.ink25}`, width: 'min(300px, 100%)', flexShrink: 0 }}>
+              <span style={sans(13, 500, { color: C.ink, lineHeight: '18px' })}>Ask {all.butlerName() === 'Butler' ? 'your main butler' : all.butlerName()}, who sees every pot</span>
+            </button>
+          )
           return <ButlerBubble key={m.id}><RichText text={m.text} color={m.kind === 'error' ? C.amber : C.blush} /></ButlerBubble>
         })}
         {loadingChat && <Typing />}
@@ -525,7 +567,7 @@ export default function AssistantPage(props) {
         {/* Starter questions only on a fresh chat, and never while typing */}
         {!feed.some((m) => m.kind === 'user') && !input && (
           <div className="pb-noscroll pb-chat-chips" style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
-            {(whole ? MAIN_CHIPS : CHIPS).map((c) => (
+            {(pot ? POT_CHIPS[pot.kind === 'save' ? 'save' : pot.type] || POT_CHIPS.plain : whole ? MAIN_CHIPS : CHIPS).map((c) => (
               <button key={c} onClick={() => send(c)} style={{ ...reset, padding: '8px 12px', border: `1px solid ${C.ink22}`, flexShrink: 0 }}>
                 <span style={sans(12, 400, { color: C.ink75, whiteSpace: 'nowrap' })}>{c}</span>
               </button>

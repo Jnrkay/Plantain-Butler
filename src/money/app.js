@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BASE, buildMoney, formatter, newEntry, newPot, nextDue, dayLabel, potCats, r2, recall, today } from '../lib/money'
 import { useRates } from '../lib/rates'
 import { supabase } from '../lib/supabase'
+import { isImported } from '../lib/history'
+import { uid } from '../lib/utils'
 import { initials, monthlyBudget } from '../lib/derive'
 import { forgetFigures } from './parts'
 import { useInbox } from './inbox'
@@ -68,15 +70,15 @@ export function useMoneyApp({ store, addPurchase, removePurchase }) {
   }
   const rename = (name) => { const n = name.trim().slice(0, 30); if (n !== (shared().household || '')) act(() => share({ household: n }), n ? `Now called ${n}` : 'Name removed') }
 
-  // Each butler can have a name of its own: the main one, and the one inside House supplies
-  const named = { main: store.profile?.butlerName || '', supplies: m.supplies?.butlerName || '' }
-  const butlerName = (inSupplies) => (inSupplies ? named.supplies : named.main) || 'Butler'
+  // Each butler can have a name of its own: the main one, and the one inside each pot
+  const potName = (id) => m.pot(id)?.butlerName || '', named = { main: store.profile?.butlerName || '', ...Object.fromEntries(m.pots.map((p) => [p.id, potName(p.id)])) }
+  const butlerName = (potId) => (potId ? potName(potId) : named.main) || 'Butler'
   const nameButlers = (x) => {
-    const n = { main: x.main.trim().slice(0, 16), supplies: m.supplies ? x.supplies.trim().slice(0, 16) : '' }
-    if (n.main === named.main && n.supplies === named.supplies) return
+    const n = Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v.trim().slice(0, 16)])), changed = Object.keys(n).filter((k) => n[k] !== (named[k] || ''))
+    if (!changed.length) return
     act(() => {
-      if (n.main !== named.main) share({ butlerName: n.main })
-      if (n.supplies !== named.supplies) store.update('pots', (l) => l.map((p) => (p.id === m.supplies.id ? { ...p, butlerName: n.supplies } : p)))
+      if (changed.includes('main')) share({ butlerName: n.main })
+      if (changed.some((k) => k !== 'main')) store.update('pots', (l) => l.map((p) => (changed.includes(p.id) ? { ...p, butlerName: n[p.id] } : p)))
     }, 'Names saved')
   }
 
@@ -96,6 +98,45 @@ export function useMoneyApp({ store, addPurchase, removePurchase }) {
     if (fill) m.pots.filter((p) => p.kind !== 'other' && p.plan > 0).forEach((p) => { const a = r2(Math.min(p.plan, left)); if (a > 0) { rows.push(newEntry({ kind: 'move', amount: a, base: a, potId: m.other?.id || null, toPotId: p.id })); left = r2(left - a) } })
     store.update('entries', (l) => [...rows.reverse(), ...l])
   }, fill ? 'Pots filled' : `${f.of(amount, wallet.currency)} added to ${wallet.name}`)
+
+  // Payments from before, read from a file. They go to the account first, so nothing is half added.
+  const removeImport = async (id, quiet) => {
+    try {
+      await store.removeHistory(id)
+      share({ imports: (shared().imports || []).filter((x) => x.id !== id) })
+      say(quiet ? 'Undone' : 'Taken out')
+    } catch { say('Connect to the internet first') }
+  }
+  const addImport = async (name, make) => {
+    const id = uid(), { rows, categories, left } = make(id)
+    if (!rows.length) { say('Everything is set to leave out'); return false }
+    try { await store.addHistory(id, rows) } catch { say(navigator.onLine === false ? 'Connect to the internet first' : 'That did not go through. Nothing was added'); return false }
+    share({ imports: [...(shared().imports || []), { id, name: String(name).slice(0, 60), count: rows.length, at: now }] })
+    if (Object.keys(categories).length) store.update('pots', (l) => l.map((p) => (categories[p.id] ? { ...p, categories: [...new Set([...p.categories, ...categories[p.id]])] } : p)))
+    choose({ range: rows.some((r) => r.date.slice(0, 4) < now.slice(0, 4)) ? 'all' : '12', view: 'pots' })
+    go({ tab: 'home' })
+    setTimeout(() => document.querySelector('.id-rep')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350)
+    say(`${rows.length.toLocaleString('en-GB')} ${rows.length === 1 ? 'payment' : 'payments'} added${left ? `, ${left} left out` : ''}`, () => removeImport(id, true))
+    return true
+  }
+
+  // Money that goes to this person's other account leaves here and lands there
+  const moveAcross = async ({ amount, base, wallet, pot, to, got }) => {
+    const mine = store.account === 'personal', there = mine ? 'Household' : 'Personal'
+    let back
+    try { back = await store.sendAcross(newEntry({ kind: 'in', title: `From ${mine ? 'Personal' : store.profile?.household || 'Household'}`, amount: got, currency: to.currency, base, walletId: to.id })) } catch { say('Connect to the internet first'); return false }
+    act(() => store.update('entries', (l) => [newEntry({ title: `To ${there}`, amount, currency: wallet.currency, base, walletId: wallet.id, potId: pot?.id || null }), ...l]), `${f.of(amount, wallet.currency)} moved to ${there}`, () => back().catch(() => say(`Take it out of ${there} too. It could not be reached`)))
+    return true
+  }
+
+  // A payment that keeps coming round: make it a bill, or stop asking
+  const addRegular = (r) => { act(() => store.update('bills', (l) => [...l, { id: newId(), name: r.title, amount: r.base, potId: r.potId, category: r.category, due: r.due, day: r.day, repeats: 'month' }]), `Added for ${dayLabel(r.due, now)}`) }
+  const notRegular = (r) => act(() => share({ notBills: [...(shared().notBills || []), r.title.toLowerCase()].slice(-60) }), 'I will not ask again')
+  // One category for every payment with this name that has none
+  const sortName = ({ title, pot, category, newCategory }) => act(() => {
+    if (newCategory) learnCategory(pot, category)
+    store.update('entries', (l) => l.map((e) => (e.kind === 'out' && !e.category && m.pot(e.potId || m.other?.id)?.id === pot.id && e.title.toLowerCase() === title.toLowerCase() ? { ...e, category } : e)))
+  }, `${title} goes in ${category}`)
 
   const inbox = useInbox({ store, m, rates, act, say, asPurchase, addPurchase, learnCategory })
 
@@ -120,7 +161,7 @@ export function useMoneyApp({ store, addPurchase, removePurchase }) {
         return store.update('entries', (l) => [newEntry({ title: t.title, amount: t.amount, currency: t.currency, base: t.base, walletId: t.walletId, potId: pot.id, category: x.category, oneOff: x.oneOff, store: t.store, date: t.date, loggedAt: t.loggedAt }), ...l])
       }
       const base = x.amount === t.amount ? t.base : r2(t.amount ? (x.amount * t.base) / t.amount : x.amount * f.rates[t.currency])
-      if (!t.in && pot?.kind === 'supplies' && pot.id !== t.potId) {
+      if (!t.in && pot?.kind === 'supplies' && pot.id !== t.potId && !isImported(from)) {
         store.update('entries', (l) => l.filter((r) => r.id !== from.id))
         return store.update('transactions', (l) => [{ id: newId(), store: t.store, date: x.date, createdAt: t.loggedAt, brand: '', productType: '', walletId: t.walletId, ...asPurchase({ title: x.title, amount: x.amount, base, category: x.category, currency: t.currency }) }, ...l])
       }
@@ -174,7 +215,7 @@ export function useMoneyApp({ store, addPurchase, removePurchase }) {
     at, tab: at.tab, go, back: () => { setAt((a) => ({ ...a, page: null, pot: null })); window.scrollTo(0, 0) }, openPot: (pot, potTab) => { setSheet(null); setAt((a) => ({ ...a, tab: 'home', page: null, pot, potTab: potTab || 'home', cat: '' })); window.scrollTo(0, 0) },
     sheet, open: (type, props = {}) => { setToast(null); setSheet({ type, n: Date.now(), ...props }) }, close: () => setSheet(null),
     picker, closePicker: () => setPicker(null), pickCurrency: (value, pick) => setPicker({ value, pick: pick === 'main' ? (main) => store.saveSettings({ main }) : pick }),
-    homeName: store.account === 'household' ? store.profile?.household || 'Household' : 'Personal', rename, named, butlerName, nameButlers, setGoal, markSavings,
+    homeName: store.account === 'household' ? store.profile?.household || 'Household' : 'Personal', rename, named, butlerName, nameButlers, setGoal, markSavings, addImport, removeImport, moveAcross, addRegular, notRegular, notBills: store.profile?.notBills || [], sortName,
     inbox, toast, clearToast: () => setToast(null), say, act, spend, earn, payBill, usualWallet, editTx, deleteTx, tunePot, removeWallet, switchTo, saveSettings: store.saveSettings, dayLabel,
   }
 }

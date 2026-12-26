@@ -1,4 +1,5 @@
 // Storage abstraction — currently localStorage, can be swapped for a DB client later
+import { unpackRow } from './history.js'
 
 const KEYS = {
   profile: 'pb-profile',
@@ -43,6 +44,8 @@ export function exportAllData(account = 'household') {
     const raw = localStorage.getItem(account === 'personal' ? `me:${key}` : key)
     if (raw) data[name] = JSON.parse(raw)
   }
+  const old = localStorage.getItem(account === 'personal' ? 'me:pb-history' : 'pb-history')
+  if (old) data.entries = [...(data.entries || []), ...JSON.parse(old).map(unpackRow)]
   data._exportedAt = new Date().toISOString()
   data._version = 1
   return data

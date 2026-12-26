@@ -41,7 +41,7 @@ function NameRow({ label, name, save: keep, icon, ...input }) {
 }
 
 export function Settings() {
-  const { claude, myName, setMyName, rename, open, m, account, homeName, switchTo, people, go, openSheet, butlerName, settings, saveSettings, sync, email, busy, store, inbox } = useMoney()
+  const { claude, myName, setMyName, rename, open, m, account, homeName, switchTo, people, go, openSheet, named, settings, saveSettings, sync, email, busy, store, inbox } = useMoney()
   const personal = account === 'personal', acc = (k) => {
     const on = k === account, me = k === 'personal'
     return <Row key={k} aria-pressed={on} disabled={!!busy} onClick={() => switchTo(k)} title={me ? 'Personal' : on ? homeName : 'Household'} sub={busy === k ? 'Opening' : me ? 'Only you can see it' : on && people.length ? many(people.length, 'person', 'people') : 'Shared'}
@@ -54,9 +54,10 @@ export function Settings() {
       {!personal && <><Sec title="Household" /><div className="rows"><NameRow label="Household name" icon="home" name={homeName === 'Household' ? '' : homeName} save={rename} placeholder="Household" maxLength={30} /></div><Sec title="People"><Lnk onClick={() => openSheet('household')}>Invite</Lnk></Sec>
         <div className="rows">{people.map((p) => <Row key={p.user_id} onClick={() => openSheet('household')} title={p.name || p.email} sub={p.is_me ? 'You' : 'Full access'} icon={<span className="av" style={p.is_me ? undefined : { background: 'var(--ink)' }}><Tx>{initials(p.name || p.email)}</Tx></span>} />)}</div></>}
       <Sec title="Money" /><div className="rows"><Row icon={<Ic k="wallet" />} title="Wallets" end={<span className="a"><em>{m.wallets.length}</em></span>} next onClick={() => go({ page: 'wallets' })} />
-        <Row icon={<Ic k="inbox" />} title={inbox.link?.last_at ? 'Smart logging' : 'Set up smart logging'} sub={inbox.link ? (inbox.link.last_at ? `Last one ${ago(inbox.link.last_at)}` : 'Waiting for the first payment') : 'Log payments from texts and apps'} next onClick={() => go({ page: 'texts' })} /></div>
+        <Row icon={<Ic k="inbox" />} title={inbox.link?.last_at ? 'Smart logging' : 'Set up smart logging'} sub={inbox.link ? (inbox.link.last_at ? `Last one ${ago(inbox.link.last_at)}` : 'Waiting for the first payment') : 'Log payments from texts and apps'} next onClick={() => go({ page: 'texts' })} />
+        <Row icon={<Ic k="file" />} title="Import history" sub={store.profile?.imports?.length ? `${many(store.profile.imports.reduce((s, x) => s + x.count, 0), 'payment')} added` : 'From another app, your bank or a notebook'} next onClick={() => open('import')} /></div>
       <Sec title="Bill reminders" /><Seg small label="Bill reminders" value={String(settings.remindDays)} onChange={(v) => saveSettings({ remindDays: +v })} options={[['1', '1 day before'], ['3', '3 days'], ['7', '7 days']]} />
-      <Sec title="AI Butlers" /><div className="rows"><Row icon={<Ic k="pen" />} title="Names" end={<span className="a"><em>{[...new Set([butlerName(), ...(m.supplies ? [butlerName(true)] : [])])].join(', ')}</em></span>} next onClick={() => open('names')} />
+      <Sec title="AI Butlers" /><div className="rows"><Row icon={<Ic k="pen" />} title="Names" end={<span className="a"><em>{[...new Set(Object.values(named).filter(Boolean))].slice(0, 2).join(', ') || 'Butler'}</em></span>} next onClick={() => open('names')} />
         <Row icon={<Ic k="chat" />} title="AI features" sub={claude === true ? 'On. Answers you and reads receipts' : 'Off. Nothing is sent to the AI'} next onClick={() => open('claude')} />
         <Row icon={<span style={{ width: 22, display: 'grid', placeItems: 'center', flex: 'none' }}><Icon name="memory@18" color="currentColor" /></span>} title="What they remember" sub="See it, or delete anything" next onClick={() => openSheet('memories')} /></div>
       <Sec title="Help" /><div className="rows"><Row data-tip="features" icon={<Ic k="ok" />} title="Everything it can do" sub="All the features, and where to find them" next onClick={() => go({ page: 'features' })} />

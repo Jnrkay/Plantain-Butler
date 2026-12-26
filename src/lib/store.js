@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { DEFAULT_PROFILE } from './constants'
 import { uid, today } from './utils'
+import { hash, isImported, packRow, unpackRow } from './history'
 
 /* ---------------- row mapping ---------------- */
 const num = (v, d = 0) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d)
@@ -121,7 +122,8 @@ let account = readAccount()
 const nameFor = (acc, k) => (acc === 'personal' ? `me:${k}` : k)
 const box = (acc) => ({
   get: (k, d) => { try { const v = localStorage.getItem(nameFor(acc(), k)); return v ? JSON.parse(v) : d } catch { return d } },
-  set: (k, v) => { try { localStorage.setItem(nameFor(acc(), k), JSON.stringify(v)) } catch { /* storage full or blocked */ } },
+  // False when the phone's storage is full or blocked
+  set: (k, v) => { try { localStorage.setItem(nameFor(acc(), k), JSON.stringify(v)); return true } catch { return false } },
   del: (k) => { try { localStorage.removeItem(nameFor(acc(), k)) } catch { /* ignore */ } },
 })
 const LS = box(() => account)
@@ -137,7 +139,8 @@ const SNAP_KEY = 'pb-last-synced'
 const SETTINGS_KEY = 'pb-settings'
 // Bump when the shape of synced rows changes, so an app update re-reads the account
 // before trusting this phone's saved snapshot (prevents stale overwrites after updates).
-const SNAP_V = 4
+const SNAP_V = 5
+const HISTORY_KEY = 'pb-history'
 
 const withIds = (list) => (Array.isArray(list) ? list : []).map((x) => (x && x.id ? x : { ...x, id: uid() }))
 
@@ -147,22 +150,39 @@ export function readLocalData() {
     budgets: LS.get(BUDGETS_KEY, {}),
     learning: LS.get(LEARNING_KEY, {}),
     settings: LS.get(SETTINGS_KEY, undefined),
-    ...Object.fromEntries(KEYS.map((k) => [k, withIds(LS.get(COLLECTIONS[k].cacheKey, []))])),
+    ...Object.fromEntries(KEYS.map((k) => [k, k === 'entries' ? [...withIds(LS.get(COLLECTIONS[k].cacheKey, [])), ...LS.get(HISTORY_KEY, []).map(unpackRow)] : withIds(LS.get(COLLECTIONS[k].cacheKey, []))])),
   }
 }
 const hasData = (d) => !!(d.inventory.length || d.transactions.length || d.shoppingList.length || d.profile?.onboarded)
+
+// Keeps a list on the phone. Imported history sits apart in a short form, so years of it still fit.
+// If the phone runs out of room, its saved snapshot goes too: the app then reads the account again
+// next time, instead of taking the rows that did not fit for deleted ones.
+const unsaved = new Set()
+let kept = null // the imported rows last written, so everyday changes do not write them all again
+function writeList(k, list) {
+  let ok
+  if (k === 'entries') {
+    const old = list.filter(isImported), same = kept && kept.acc === account && kept.rows.length === old.length && kept.rows.every((x, i) => x === old[i])
+    ok = LS.set(COLLECTIONS[k].cacheKey, old.length ? list.filter((x) => !isImported(x)) : list)
+    if (ok && !same) { ok = LS.set(HISTORY_KEY, old.map(packRow)); kept = ok ? { acc: account, rows: old } : null }
+  } else ok = LS.set(COLLECTIONS[k].cacheKey, list)
+  const key = `${account}:${k}`
+  if (ok) unsaved.delete(key); else { unsaved.add(key); LS.del(SNAP_KEY) }
+}
 
 function writeCache(data) {
   LS.set(PROFILE_KEY, data.profile)
   LS.set(BUDGETS_KEY, data.budgets)
   LS.set(LEARNING_KEY, data.learning || {})
   if (data.settings !== undefined) LS.set(SETTINGS_KEY, data.settings)
-  KEYS.forEach((k) => LS.set(COLLECTIONS[k].cacheKey, data[k]))
+  KEYS.forEach((k) => writeList(k, data[k]))
 }
 // Conversations and memories on this phone belong to one account at a time
 const clearButler = () => ['pb-chat-current', 'pb-chat-cache', 'pb-memories'].forEach((k) => { try { localStorage.removeItem(k) } catch { /* ignore */ } })
-const ALL_KEYS = [PROFILE_KEY, BUDGETS_KEY, LEARNING_KEY, LINK_KEY, QUEUE_KEY, SNAP_KEY, SETTINGS_KEY, ...KEYS.map((k) => COLLECTIONS[k].cacheKey), 'pb-classified']
+const ALL_KEYS = [PROFILE_KEY, BUDGETS_KEY, LEARNING_KEY, LINK_KEY, QUEUE_KEY, SNAP_KEY, SETTINGS_KEY, HISTORY_KEY, ...KEYS.map((k) => COLLECTIONS[k].cacheKey), 'pb-classified']
 export function clearLocalData({ everything = false } = {}) {
+  kept = null
   ALL_KEYS.forEach(LS.del)
   if (everything) { ALL_KEYS.forEach(LS2.del); account = 'household'; try { localStorage.removeItem(ACCOUNT_KEY) } catch { /* ignore */ } }
   clearButler()
@@ -170,11 +190,12 @@ export function clearLocalData({ everything = false } = {}) {
 }
 
 /* ---------------- cloud I/O ---------------- */
-async function fetchAll(table, hid) {
+async function fetchAll(table, hid, only = (q) => q) {
   const rows = []
   const page = 1000
   for (let from = 0; ; from += page) {
-    const { data, error } = await supabase.from(table).select('*').eq('household_id', hid).order('created_at').range(from, from + page - 1)
+    // Rows added together share a moment, so the id settles the order between pages
+    const { data, error } = await only(supabase.from(table).select('*').eq('household_id', hid)).order('created_at').order('id').range(from, from + page - 1)
     if (error) throw error
     rows.push(...data)
     if (data.length < page) break
@@ -185,15 +206,20 @@ async function fetchAll(table, hid) {
 const settingsFrom = (r) => (r ? { setupAt: r.setup_at, main: r.main_currency, remindDays: r.remind_days } : null)
 const settingsRow = (s, hid, userId) => ({ household_id: hid, user_id: userId, setup_at: s.setupAt || null, main_currency: cur(s.main), remind_days: num(s.remindDays, 3) })
 
-async function loadCloud(hid, userId) {
+// Imported history hardly ever changes, so it is read once each time the app opens and again when a file
+// is added or removed. `have` is what this phone already read: { hid, mark, rows }.
+const importsMark = (profile) => (profile?.imports || []).map((x) => x.id).join()
+async function loadCloud(hid, userId, have) {
   const [{ data: hh, error }, { data: mine, error: e2 }, ...lists] = await Promise.all([
     supabase.from('households').select('profile,budgets,learning').eq('id', hid).single(),
     supabase.from('member_settings').select('*').eq('household_id', hid).eq('user_id', userId).maybeSingle(),
-    ...KEYS.map((k) => fetchAll(COLLECTIONS[k].table, hid)),
+    ...KEYS.map((k) => fetchAll(COLLECTIONS[k].table, hid, k === 'entries' ? (q) => q.not('source', 'like', 'import:%') : undefined)),
   ])
   if (error || e2) throw error || e2
+  const mark = importsMark(hh.profile)
   const out = { settings: settingsFrom(mine), profile: hh.profile && Object.keys(hh.profile).length ? hh.profile : null, budgets: hh.budgets || {}, learning: hh.learning || {} }
   KEYS.forEach((k, i) => { out[k] = lists[i].map(COLLECTIONS[k].fromRow) })
+  if (mark) out.entries.push(...(have?.hid === hid && have.mark === mark ? have.rows : (await fetchAll('entries', hid, (q) => q.like('source', 'import:%'))).map(COLLECTIONS.entries.fromRow)))
   return out
 }
 
@@ -215,12 +241,21 @@ async function uploadAll(hid, data) {
   }
 }
 
-const snapshotOf = (k, list, hid) => new Map(list.map((x) => [String(x.id), JSON.stringify(COLLECTIONS[k].toRow(x, hid))]))
+// What each row looked like when it was last in step with the account, as a short fingerprint
+const snapshotOf = (k, list, hid) => new Map(list.map((x) => [String(x.id), hash(JSON.stringify(COLLECTIONS[k].toRow(x, hid)))]))
 
 // settings: undefined = not known yet, null = this person hasn't set this account up
 const EMPTY = { settings: undefined, profile: null, budgets: {}, learning: {}, ...Object.fromEntries(KEYS.map((k) => [k, []])) }
 
-const writeSnap = (snap) => LS.set(SNAP_KEY, { _v: SNAP_V, ...Object.fromEntries(KEYS.map((k) => [k, Object.fromEntries(snap[k] || [])])) })
+const writeSnap = (snap) => {
+  if (KEYS.some((k) => unsaved.has(`${account}:${k}`)) || !LS.set(SNAP_KEY, { _v: SNAP_V, ...Object.fromEntries(KEYS.map((k) => [k, Object.fromEntries(snap[k] || [])])) })) LS.del(SNAP_KEY)
+}
+// The saved snapshot, if it can be trusted. Version 4 kept whole rows, so those are turned into fingerprints.
+const readSnap = (ls) => {
+  const last = ls.get(SNAP_KEY, null)
+  if (!last || (last._v !== SNAP_V && last._v !== 4)) return null
+  return Object.fromEntries(KEYS.map((k) => [k, new Map(Object.entries(last[k] || {}).map(([id, v]) => [id, last._v === 4 ? hash(v) : v]))]))
+}
 
 /* ---------------- uploading queued edits ---------------- */
 // Sends what's in `q` and removes each edit once the account has it. Returns true if all went through.
@@ -230,7 +265,12 @@ async function push(q, hid) {
   // Rows saved by different app versions can have different columns; mixing them in one request
   // would blank the missing ones, so each shape goes on its own.
   Object.entries(q).forEach(([key, op]) => { (groups[`${op.t}|${op.op}|${op.row ? Object.keys(op.row).sort().join() : ''}`] ||= []).push([key, op]) })
-  for (const [g, items] of Object.entries(groups)) {
+  // Big changes go up in parts, so one never gets too large to send
+  const parts = Object.entries(groups).flatMap(([g, items]) => {
+    const kind = g.split('|')[1], size = kind === 'upsert' ? 500 : kind === 'delete' ? 100 : items.length
+    return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => [g, items.slice(i * size, (i + 1) * size)])
+  })
+  for (const [g, items] of parts) {
     const [table, kind] = g.split('|')
     let res
     if (kind === 'upsert') res = await supabase.from(table).upsert(items.map(([, o]) => o.row))
@@ -279,6 +319,7 @@ export function useHouseholdStore() {
   const flushTimer = useRef(null)
   const editVersion = useRef(0)
   const userRef = useRef(null)
+  const historyRef = useRef(null) // the imported history read so far: { hid, mark }
   const [acc, setAcc] = useState(account)
   const dataRef = useRef(data)
   dataRef.current = data
@@ -332,7 +373,7 @@ export function useHouseholdStore() {
       settings: d.settings, profile: d.profile || null, budgets: d.budgets || {}, learning: d.learning || {},
       ...Object.fromEntries(KEYS.map((k) => [k, withIds(d[k])])),
     }
-    if (fromCloud) KEYS.forEach((k) => { snap.current[k] = snapshotOf(k, next[k], hid) })
+    if (fromCloud) { KEYS.forEach((k) => { snap.current[k] = snapshotOf(k, next[k], hid) }); historyRef.current = { hid, mark: importsMark(next.profile) } }
     dataRef.current = next
     setData(next)
     writeCache(next)
@@ -344,7 +385,7 @@ export function useHouseholdStore() {
     if (Object.keys(queue.current).length) { await flush(); if (Object.keys(queue.current).length) return }
     const v = editVersion.current
     try {
-      const cloud = await loadCloud(hid, userRef.current)
+      const cloud = await loadCloud(hid, userRef.current, historyRef.current && { ...historyRef.current, rows: dataRef.current.entries.filter(isImported) })
       if (hidRef.current !== hid) return
       if (editVersion.current !== v || Object.keys(queue.current).length) return // a local edit happened meanwhile
       applyData(cloud, { fromCloud: true })
@@ -373,13 +414,12 @@ export function useHouseholdStore() {
       const linked = LS.get(LINK_KEY, null)
       const local = readLocalData()
       // Fast path: this device already belongs to the user's household — show the cache, then refresh.
-      const last = LS.get(SNAP_KEY, null)
-      const trusted = !!(linked && last && last._v === SNAP_V)
+      const last = linked ? readSnap(LS) : null, trusted = !!last
       if (linked) {
         hidRef.current = linked
         KEYS.forEach((k) => { snap.current[k] = snapshotOf(k, [], linked) })
         // Snapshot reflects what the cloud had at last sync; queued ops cover the rest.
-        if (trusted) KEYS.forEach((k) => { snap.current[k] = new Map(Object.entries(last[k] || {})) })
+        if (trusted) KEYS.forEach((k) => { snap.current[k] = last[k] })
         applyData(local)
         // After an app update the saved snapshot can't be trusted: re-read the account first
         setPhase(trusted ? 'ready' : 'syncing')
@@ -433,12 +473,13 @@ export function useHouseholdStore() {
     editVersion.current++
     dataRef.current = { ...dataRef.current, [key]: items }
     setData(dataRef.current)
-    LS.set(cfg.cacheKey, items)
+    writeList(key, items)
     if (!hid) return
     const prev = snap.current[key] || new Map()
     const next = snapshotOf(key, items, hid)
-    next.forEach((json, id) => {
-      if (prev.get(id) !== json) queue.current[`${cfg.table}:${id}`] = { t: cfg.table, op: 'upsert', row: JSON.parse(json) }
+    items.forEach((x) => {
+      const id = String(x.id)
+      if (prev.get(id) !== next.get(id)) queue.current[`${cfg.table}:${id}`] = { t: cfg.table, op: 'upsert', row: cfg.toRow(x, hid) }
     })
     prev.forEach((_, id) => {
       if (!next.has(id)) queue.current[`${cfg.table}:${id}`] = { t: cfg.table, op: 'delete', id }
@@ -494,6 +535,49 @@ export function useHouseholdStore() {
     }
   }, [update, saveHouseholdField])
 
+  // Imported history goes straight to the account, in parts, and only then onto this phone: all of it or none.
+  const addHistory = useCallback(async (id, rows) => {
+    const hid = hidRef.current, cfg = COLLECTIONS.entries, drop = () => supabase.from('entries').delete().eq('household_id', hid).eq('source', `import:${id}`)
+    try {
+      for (let i = 0; i < rows.length; i += 500) {
+        const { error: e } = await supabase.from('entries').upsert(rows.slice(i, i + 500).map((x) => cfg.toRow(x, hid)))
+        if (e) throw e
+      }
+      if (hidRef.current !== hid) throw new Error('moved')
+    } catch (e) { await drop().then(() => {}, () => {}); throw e }
+    editVersion.current++
+    snap.current.entries = new Map([...(snap.current.entries || []), ...snapshotOf('entries', rows, hid)])
+    dataRef.current = { ...dataRef.current, entries: [...dataRef.current.entries, ...rows] }
+    setData(dataRef.current)
+    writeList('entries', dataRef.current.entries)
+  }, [])
+  const removeHistory = useCallback(async (id) => {
+    const hid = hidRef.current, source = `import:${id}`
+    const { error: e } = await supabase.from('entries').delete().eq('household_id', hid).eq('source', source)
+    if (e) throw e
+    if (hidRef.current !== hid) return
+    editVersion.current++
+    const gone = new Set(dataRef.current.entries.filter((x) => x.source === source).map((x) => String(x.id)))
+    gone.forEach((x) => { snap.current.entries?.delete(x); delete queue.current[`entries:${x}`] })
+    persistQueue()
+    dataRef.current = { ...dataRef.current, entries: dataRef.current.entries.filter((x) => !gone.has(String(x.id))) }
+    setData(dataRef.current)
+    writeList('entries', dataRef.current.entries)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Money moved to this person's other account lands there straight away. Returns a way to take it back.
+  const sendAcross = useCallback(async (entry) => {
+    const hid = LS2.get(LINK_KEY, null)
+    if (!hid) throw new Error('not open yet')
+    const { error: e } = await supabase.from('entries').upsert(COLLECTIONS.entries.toRow(entry, hid))
+    if (e) throw e
+    return async () => { const { error: e2 } = await supabase.from('entries').delete().eq('id', entry.id); if (e2) throw e2 }
+  }, [])
+  const walletsAcross = useCallback(async () => {
+    const hid = LS2.get(LINK_KEY, null)
+    return hid ? (await fetchAll('wallets', hid)).map(COLLECTIONS.wallets.fromRow).sort((a, b) => a.sort - b.sort) : []
+  }, [])
+
   // A change to one row outside the lists above (what's waiting in Review). Works offline like the rest.
   // The same function every time: Review reloads whenever this changes
   const waitingFor = useCallback((key) => !!queue.current[key] || !!LS2.get(QUEUE_KEY, {})[key], [])
@@ -505,7 +589,7 @@ export function useHouseholdStore() {
   }, [scheduleFlush]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const actions = {
-    patchRow, waitingFor, otherHousehold: () => LS2.get(LINK_KEY, null), saveSettings, update, track, saveList: (key, list) => saveCollection(key)(list),
+    patchRow, waitingFor, addHistory, removeHistory, sendAcross, walletsAcross, otherHousehold: () => LS2.get(LINK_KEY, null), saveSettings, update, track, saveList: (key, list) => saveCollection(key)(list),
     saveProfile: saveHouseholdField('profile', PROFILE_KEY),
     saveBudgets: saveHouseholdField('budgets', BUDGETS_KEY),
     saveLearning: saveHouseholdField('learning', LEARNING_KEY),
@@ -582,9 +666,9 @@ export function useHouseholdStore() {
   const openAccount = useCallback(async (kind) => {
     if (kind === account) return true
     await flush()
-    const known = LS2.get(LINK_KEY, null), lastSnap = LS2.get(SNAP_KEY, null)
+    const known = LS2.get(LINK_KEY, null), lastSnap = readSnap(LS2)
     let hid = known, cloud = null
-    if (!known || lastSnap?._v !== SNAP_V) {
+    if (!known || !lastSnap) {
       if (known) await pushOther()
       const { data: h, error: e } = await supabase.rpc(OPEN_FN[kind])
       if (e) throw e
@@ -600,7 +684,7 @@ export function useHouseholdStore() {
     hidRef.current = hid
     queue.current = LS.get(QUEUE_KEY, {})
     if (cloud) { LS.set(LINK_KEY, hid); applyData(cloud, { fromCloud: true }) } else {
-      KEYS.forEach((k) => { snap.current[k] = new Map(Object.entries(lastSnap[k] || {})) })
+      KEYS.forEach((k) => { snap.current[k] = lastSnap[k] })
       applyData(readLocalData())
     }
     setAcc(kind)

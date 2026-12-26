@@ -2,7 +2,9 @@
 import { useState } from 'react'
 import { C, TX, sans, mono, TAB_CLEARANCE } from '../lib/theme'
 import { sum, isLow } from '../lib/derive'
-import { Header, TitleRow, AddButton, Money, Checkbox, Icon, reset } from './ui'
+import { typeKey, typeOf } from '../lib/learn'
+import { today } from '../lib/utils'
+import { Button, Header, TitleRow, AddButton, Money, Checkbox, Icon, reset } from './ui'
 
 function ListItem({ item, low, onToggle, onOpen }) {
   const done = !!item.checked
@@ -26,12 +28,16 @@ function ListItem({ item, low, onToggle, onOpen }) {
   )
 }
 
-export default function ShoppingPage({ header, shoppingList, saveSL, genShoppingList, inventory, profile, openSheet }) {
+export default function ShoppingPage({ header, shoppingList, saveSL, genShoppingList, inventory, profile, openSheet, transactions }) {
   const [flash, setFlash] = useState('')
   const lowOf = (name) => isLow(inventory.find((i) => i.name.toLowerCase().trim() === String(name).toLowerCase().trim()))
 
   const sorted = [...shoppingList].sort((a, b) => Number(!!a.checked) - Number(!!b.checked))
   const inCart = shoppingList.filter((s) => s.checked).length
+  // Things a receipt already ticked off are paid for, so they are not logged a second time
+  const lately = transactions.filter((t) => (new Date(today()) - new Date(t.date)) / 864e5 <= 2)
+  const paid = (s) => lately.some((t) => t.item.toLowerCase().trim() === s.name.toLowerCase().trim() || typeKey(typeOf(t)) === typeKey(typeOf({ name: s.name })))
+  const toLog = shoppingList.filter((s) => s.checked && !paid(s))
   const est = sum(shoppingList, (s) => (Number(s.estPrice) || 0) * (Number(s.qty) || 1))
 
   const storeCounts = {}
@@ -93,6 +99,7 @@ export default function ShoppingPage({ header, shoppingList, saveSL, genShopping
             <span style={TX.small}>Tap the card above to fill it from low stock, or + to add something.</span>
           </div>
         )}
+        {toLog.length > 0 && <Button icon="check@16" onClick={() => openSheet('manual', { list: toLog })}>Log {toLog.length} as bought</Button>}
         {inCart > 0 && (
           <button onClick={() => saveSL(shoppingList.filter((s) => !s.checked))}
             style={{ ...reset, alignSelf: 'flex-start', padding: '4px 0', ...sans(13, 500, { color: C.ink80 }) }}>

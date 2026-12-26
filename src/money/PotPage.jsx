@@ -1,6 +1,6 @@
 // Inside a pot: the same screens House supplies has, for money that comes due or just gets spent
 import { useEffect, useMemo, useState } from 'react'
-import { M, MONTHS, at, dayLabel, many, potIcon, potNoun, sumOf } from '../lib/money'
+import { M, MONTHS, at, dayLabel, many, potIcon, potNoun, sumOf, unsortedHabit } from '../lib/money'
 import { Icon } from '../components/ui'
 import { useMoney } from './ctx'
 import { Ic, Tic } from './icons'
@@ -10,7 +10,7 @@ import { BillRow } from './rows'
 const CAT_ICON = { Rent: 'rent', 'Power and water': 'bills', 'Internet and TV': 'subs', 'House help': 'family', Fuel: 'car', 'Car care': 'car', 'Insurance and papers': 'doc', Rides: 'car', School: 'school', Health: 'health', Church: 'church', 'Family support': 'family', 'Eating out': 'eating', Clothes: 'clothes', Apps: 'subs', Emergency: 'save' }
 const UNSORTED = 'Not sorted'
 const pad = (n) => String(Math.abs(n)).padStart(2, '0')
-export const potTabs = (p) => [['home', 'home', 'Home'], ...(p.type === 'due' ? [['due', 'box', potNoun(p)]] : []), ['spend', 'receipt', 'Spend'], ['insights', 'chart', 'Insights']]
+export const potTabs = (p) => [['home', 'home', 'Home'], ...(p.type === 'due' ? [['due', 'box', potNoun(p)]] : []), ['spend', 'receipt', 'Spend'], ['insights', 'chart', 'Insights'], ['butler', 'chat', 'Butler']]
 
 function Head({ p }) {
   const { back, open } = useMoney()
@@ -65,7 +65,7 @@ export function PotMeter({ p }) {
 
 function PotHome({ p }) {
   const { m, f, open, go } = useMoney()
-  const unsorted = p.month.filter((t) => !t.category).length, next = p.bills[0], due = p.type === 'due'
+  const unsorted = p.month.filter((t) => !t.category).length, next = p.bills[0], due = p.type === 'due', often = due ? null : unsortedHabit(m, p)
   const need = p.bills.filter((b) => b.short > 0 || b.n <= 7).length
   return (
     <>
@@ -83,6 +83,10 @@ function PotHome({ p }) {
             <><div className="lr"><span className="l10">Next up</span><span className="l10">{next ? (next.n < 0 ? 'Overdue' : next.n === 0 ? 'Today' : many(next.n, 'day')) : potNoun(p)}</span></div>
               <div className="nx"><span><b>{next ? next.name : 'Nothing due'}</b><em>{next ? <>{dayLabel(next.due, m.now)}{next.amount ? <>, <Amt>{f.money(next.amount)}</Amt></> : ''}</> : 'Add a bill to get reminders'}</em></span>
                 <button type="button" className="go" onClick={() => (next ? go({ pot: p.id, tab: 'due' }) : open('billForm', { pot: p.id }))} aria-label={next ? `Open ${potNoun(p)}` : 'Add a bill'}><Icon name="arrow@18" /></button></div></>
+          ) : often ? (
+            <><div className="lr"><span className="l10">Sorting</span><span className="l10">{many(often.n, 'time')} since {dayLabel(often.since, m.now)}</span></div>
+              <div className="nx"><span><b>{often.title} keeps coming up</b><em>Give it a category?</em></span>
+                <button type="button" className="go" onClick={() => open('sort', { pot: p.id, title: often.title })} aria-label={`Sort ${often.title}`}><Icon name="arrow@18" /></button></div></>
           ) : (
             <><div className="lr"><span className="l10">Sorting</span><span className="l10">This month</span></div>
               <div className="nx"><span><b>{unsorted ? `${many(unsorted, 'payment')} to sort` : 'All sorted'}</b>{unsorted > 0 && <em>Add a category to see where it goes</em>}</span>

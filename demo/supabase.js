@@ -35,7 +35,8 @@ function from(table) {
   const b = {
     select: () => b, insert: (r) => { q.op = 'insert'; q.rows = r; return b }, upsert: (r) => { q.op = 'upsert'; q.rows = r; return b }, update: (r) => { q.op = 'update'; q.rows = r; return b }, delete: () => { q.op = 'delete'; return b },
     eq: (k, v) => { q.tests.push((r) => r[k] === v); return b }, in: (k, l) => { q.tests.push((r) => l.includes(r[k])); return b }, or: () => b,
-    order: (k, o) => { q.sort = [k, o?.ascending !== false]; return b }, range: (x, y) => { q.cut = [x, y + 1]; return b }, limit: (x) => { q.cut = [0, x]; return b },
+    like: (k, v) => { q.tests.push((r) => String(r[k] || '').startsWith(v.replace('%', ''))); return b }, not: (k, _op, v) => { q.tests.push((r) => !String(r[k] || '').startsWith(v.replace('%', ''))); return b },
+    order: (k, o) => { q.sort ||= [k, o?.ascending !== false]; return b }, range: (x, y) => { q.cut = [x, y + 1]; return b }, limit: (x) => { q.cut = [0, x]; return b },
     single: () => { q.one = 'single'; return b }, maybeSingle: () => { q.one = 'maybe'; return b }, then: (ok, no) => run().then(ok, no),
   }
   return b

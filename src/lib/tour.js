@@ -22,7 +22,7 @@ export const TOURS = {
     [`main ${tip('left')}`, "What's left in this pot", "Tap it to switch to what you've spent."],
     [`main .cta>button,main ${tip('quick')}`, (v) => (v === 'save' ? 'Add to your savings' : 'Add to this pot'), (v) => (stock(v) ? 'Scan a receipt or add what you bought. It goes into your stock too.' : v === 'save' ? 'Tap here to move money in from another pot.' : 'Tap here to log a payment. It goes straight into this pot.')],
     ['main .ph .sq', 'Make it yours', 'Change its name, type, monthly amount and categories.'],
-    ['.id-tabs', 'There is more inside', (v) => `Its ${stock(v) ? 'stock, spending, insights, shopping list and butler' : v === 'due' ? 'bills, spending and insights' : 'spending and insights'} are down here.`],
+    ['.id-tabs', 'There is more inside', (v) => `Its ${stock(v) ? 'stock, spending, insights, shopping list and butler' : v === 'due' ? 'bills, spending, insights and its own butler' : 'spending, insights and its own butler'} are down here.`],
   ],
   stock: [
     [`main ${tip('row')}`, 'What you have at home', "Tap an item to change the count. The marks under the number show when it's running low."],
@@ -44,7 +44,7 @@ export const TOURS = {
   ],
   list: [
     [`main ${tip('gen')}`, 'Let it write the list', 'It adds everything that is running low.'],
-    [`main ${tip('row')}`, 'Tick as you shop', 'When you log what you bought, it ticks those for you.'],
+    [`main ${tip('row')}`, 'Tick as you shop', 'Then log it all as bought in one go. If you scan the receipt, it ticks those for you.'],
   ],
   up: [
     ['main .cal', 'Tap a day', "See what's due and what you spent. Swipe across for other months."],

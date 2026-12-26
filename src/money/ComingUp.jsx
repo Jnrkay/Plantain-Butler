@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { M, MONTHS, at, billsIn, dayLabel, iso, many, potIcon } from '../lib/money'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { M, MONTHS, at, billsIn, dayLabel, iso, many, potIcon, regulars } from '../lib/money'
 import { useMoney } from './ctx'
 import { Ic } from './icons'
 import { Amt, Btn, Lnk, None, Sec, calm } from './parts'
@@ -19,7 +19,7 @@ function OccRow({ x }) {
 const List = ({ items, empty, children }) => (items.length ? <div className="rows">{items}</div> : <None title={empty}>{children}</None>)
 
 export default function ComingUp() {
-  const { m, f, open, jump, setJump } = useMoney()
+  const { m, f, open, jump, setJump, addRegular, notRegular, notBills } = useMoney(), again = useMemo(() => regulars(m, notBills), [m, notBills.join()]) // eslint-disable-line react-hooks/exhaustive-deps
   const now = at(m.now)
   const [off, setOff] = useState(0), [day, setDay] = useState(null), dir = useRef(''), swipe = useRef(null), swiped = useRef(false), below = useRef(null)
   // After adding a bill, the calendar goes to its day
@@ -50,6 +50,10 @@ export default function ComingUp() {
     list = (
       <>
         {late.length > 0 && <><Sec title="Overdue" /><List items={late.map((b) => <BillRow key={b.id} b={b} />)} /></>}
+        {again.length > 0 && <><Sec title="Looks regular" /><div className="rows">{again.map((r) => (
+          <div key={r.title} className="r"><Ic k={potIcon(m.pot(r.potId))} /><span className="g"><b>{r.title}</b><em>Three months running, <Amt>{f.money(r.base)}</Amt></em></span>
+            <Btn kind="s o" onClick={() => addRegular(r)} aria-label={`Add ${r.title} as a bill`}>Add bill</Btn><button type="button" className="sq" onClick={() => notRegular(r)} aria-label={`${r.title} is not a bill`}><Ic k="x" s={18} /></button></div>
+        ))}</div></>}
         <Sec title="This week" /><List items={m.bills.filter((b) => b.n >= 0 && b.n < 8).map((b) => <BillRow key={b.id} b={b} />)} empty="Nothing due" />
         <Sec title="Later" /><List items={m.bills.filter((b) => b.n >= 8).map((b) => <BillRow key={b.id} b={b} />)} empty="Nothing due" />
       </>

@@ -16,6 +16,11 @@ export const chatTitle = (text) => {
   return t.length > 60 ? `${t.slice(0, 57).trimEnd()}…` : t || 'New chat'
 }
 
+// Each pot has a butler with chats of its own. A chat about a pot starts with a hidden note saying which;
+// a chat without one belongs to the main butler.
+const about = (pot) => (pot ? [{ id: 'about', kind: 'about', pot, text: '' }] : [])
+const opened = (c) => c && { ...c, pot: c.feed?.[0]?.kind === 'about' ? c.feed[0].pot : null, feed: (c.feed || []).filter((x) => x.kind !== 'about') }
+
 export function useButlerData(householdId, userId) {
   const [memories, setMemories] = useState(() => LS.get(MEM_CACHE, []))
 
@@ -48,7 +53,7 @@ export function useButlerData(householdId, userId) {
     const { data, error } = await supabase.from('butler_chats').select('id,title,feed,updated_at,created_at')
       .eq('household_id', householdId).order('updated_at', { ascending: false }).limit(100)
     if (error) throw error
-    return data || []
+    return (data || []).map(opened)
   }, [householdId])
 
   const loadChat = useCallback(async (id) => {
@@ -56,22 +61,22 @@ export function useButlerData(householdId, userId) {
     if (cached?.id === id) return cached
     const { data, error } = await supabase.from('butler_chats').select('id,title,messages,feed').eq('id', id).maybeSingle()
     if (error) throw error
-    return data
+    return opened(data)
   }, [])
 
   // Create or update a conversation. Returns its id.
-  const saveChat = useCallback(async ({ id, title, messages, feed }) => {
+  const saveChat = useCallback(async ({ id, title, messages, feed, pot = null }) => {
     if (!householdId) return id
-    const row = { household_id: householdId, title: title || 'New chat', messages: messages.slice(-60), feed: feed.slice(-100) }
+    const row = { household_id: householdId, title: title || 'New chat', messages: messages.slice(-60), feed: [...about(pot), ...feed.slice(-100)] }, kept = (x) => LS.set(CHAT_CACHE, { id: x, title: row.title, messages: row.messages, feed: feed.slice(-100), pot })
     if (id) {
-      LS.set(CHAT_CACHE, { id, ...row })
+      kept(id)
       const { error } = await supabase.from('butler_chats').update(row).eq('id', id)
       if (error) throw error
       return id
     }
     const { data, error } = await supabase.from('butler_chats').insert(row).select('id').single()
     if (error) throw error
-    LS.set(CHAT_CACHE, { id: data.id, ...row })
+    kept(data.id)
     return data.id
   }, [householdId])
 
@@ -82,9 +87,9 @@ export function useButlerData(householdId, userId) {
   }, [])
 
   // Look through past conversations for something said before
-  const searchChats = useCallback(async (query) => {
+  const searchChats = useCallback(async (query, pot) => {
     const q = String(query || '').toLowerCase().trim()
-    const chats = await listChats()
+    const chats = (await listChats()).filter((c) => !pot || c.pot === pot)
     const hits = []
     chats.forEach((c) => {
       ;(c.feed || []).forEach((m) => {

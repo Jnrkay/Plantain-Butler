@@ -10,7 +10,7 @@ export default defineConfig({
   root, base: './', build: { outDir: out, emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 2000 },
   plugins: [react(), {
     name: 'demo', enforce: 'pre',
-    async resolveId(id, from) { if (!from) return; if (/(^|\/)supabase$/.test(id)) return fake; if (/(^|\/)supabaseConfig$/.test(id)) return resolve(import.meta.dirname, 'noConfig.js') },
+    async resolveId(id, from) { if (!from) return; if (/(^|\/)supabase$/.test(id)) return fake; if (/(^|\/)supabaseConfig$/.test(id)) return resolve(import.meta.dirname, 'noConfig.js'); if (/(^|\/)readers$/.test(id)) return resolve(import.meta.dirname, 'readers.js') },
     transformIndexHtml: { order: 'pre', handler: (h) => h
       .replace('/src/main.jsx', '/demo/main.jsx').replace('<title>Plantain Butler</title>', '<title>Household Butler prototype</title>\n    <meta name="claude:search" content="Clickable prototype of Plantain Butler, a household money app, built from the app\'s own code with invented data: total balance, pots, wallets, bill calendar, payments to review, stock, shopping list, an AI butler and sign up.">')
       .replace(/\s*<link[^>]+(fonts\.g|manifest|\/icons\/|favicon)[^>]*>/g, '').replace(/\s*<script>\s*if \('serviceWorker'[\s\S]*?<\/script>/, '') },

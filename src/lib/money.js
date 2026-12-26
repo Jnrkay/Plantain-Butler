@@ -230,6 +230,26 @@ export function habits(money, { potId, income = false } = {}) {
 }
 export const recall = (money, name) => { const n = String(name || '').trim().toLowerCase(); return n.length > 1 ? habits(money).find((h) => h.title.toLowerCase() === n) : null }
 
+// The same payment in three months running looks like a bill. `not` is what they said no to.
+export function regulars(money, not = []) {
+  const g = {}, no = new Set([...not.map((x) => x.toLowerCase()), ...money.bills.map((b) => b.name.toLowerCase())]), mk = (s) => +s.slice(0, 4) * 12 + +s.slice(5, 7)
+  for (const t of money.tx) if (!t.in && !t.oneOff && t.title && t.potId !== money.supplies?.id && !no.has(t.title.toLowerCase())) (g[t.title.toLowerCase()] ||= []).push(t)
+  return Object.values(g).filter((l) => {
+    const last = l[0], end = mk(last.date), near = l.filter((t) => mk(t.date) > end - 3)
+    return -daysTo(last.date, money.now) < 45 && new Set(near.map((t) => mk(t.date))).size === 3 && near.length <= 4 && !last.ref.billId && near.every((t) => Math.abs(t.base - last.base) <= last.base * 0.15)
+  }).slice(0, 3).map(([t]) => {
+    const day = at(t.date).getDate(); let due = t.date
+    while (due <= money.now) due = nextDue({ due, repeats: 'month', day })
+    return { title: t.title, base: t.base, potId: t.potId, category: t.category, due, day }
+  })
+}
+// In a pot for loose spending: a name with no category that keeps coming up
+export function unsortedHabit(money, p) {
+  const g = {}
+  for (const t of money.tx) if (!t.in && t.potId === p.id && !t.category && t.title && t.title !== p.name && -daysTo(t.date, money.now) <= 100) { const o = (g[t.title.toLowerCase()] ||= { title: t.title, n: 0, since: t.date }); o.n++; o.since = t.date }
+  return Object.values(g).filter((o) => o.n > 2).sort((a, b) => b.n - a.n)[0] || null
+}
+
 /* ---------- reading plain words: find a pot and a category ---------- */
 const WORDS = [
   [/bolt food|glovo|pizza|\bkfc\b|papaye|burger/, 'daily', 'Eating out', true], [/life insur|prudential|loan/, 'other', '', true],

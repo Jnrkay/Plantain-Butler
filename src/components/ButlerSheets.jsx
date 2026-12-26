@@ -20,22 +20,24 @@ const preview = (c) => {
 }
 
 /* ================= Chat history ================= */
-export function ChatHistorySheet({ onClose, butler, chatId, setChatId, setPage, openSheet, refreshChats }) {
+export function ChatHistorySheet({ onClose, butler, chatId, isOpen, openChat, room, openSheet, refreshChats, money }) {
+  // Inside a pot, only the chats about it. From the main butler, all of them.
+  const potOf = (c) => (c.pot ? money.m.pot(c.pot)?.name || '' : '')
   const [chats, setChats] = useState(null)
   const [q, setQ] = useState('')
   const [confirm, setConfirm] = useState(null)
   const [err, setErr] = useState('')
 
   const load = async () => {
-    try { setChats(await butler.listChats()); setErr('') } catch { setErr('Couldn’t load your conversations. Check your connection.'); setChats([]) }
+    try { setChats((await butler.listChats()).filter((c) => !room || c.pot === room.id)); setErr('') } catch { setErr('Couldn’t load your conversations. Check your connection.'); setChats([]) }
   }
   useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const open = (id) => { setChatId(id); setPage('assistant'); onClose() }
+  const open = (c) => { openChat(c); onClose() }
   const remove = async (c) => {
     try {
       await butler.deleteChat(c.id)
-      if (c.id === chatId) setChatId(null)
+      if (isOpen(c.id)) openChat({ id: null, pot: c.pot }, true)
       setChats((list) => list.filter((x) => x.id !== c.id))
       refreshChats?.()
     } catch { setErr('Couldn’t delete that conversation. Try again.') }
@@ -66,9 +68,9 @@ export function ChatHistorySheet({ onClose, butler, chatId, setChatId, setPage, 
 
   return (
     <Sheet onClose={onClose} label="Chat history">
-      <SheetHeader title="Chat history" subtitle="Only you can see your conversations" onClose={onClose} />
+      <SheetHeader title="Chat history" subtitle={room ? `About ${room.name}. Only you can see them` : 'Only you can see your conversations'} onClose={onClose} />
       <div style={{ display: 'flex', gap: 8 }}>
-        <Button variant="ink" icon="newchat@18" onClick={() => open(null)} style={{ flex: 1 }}>New chat</Button>
+        <Button variant="ink" icon="newchat@18" onClick={() => open({ id: null, pot: room?.id || null })} style={{ flex: 1 }}>New chat</Button>
         <Button variant="outline" icon="memory@18" onClick={() => openSheet('memories')} style={{ flex: 1 }}>Memory</Button>
       </div>
       {(chats?.length || 0) > 4 && (
@@ -91,11 +93,11 @@ export function ChatHistorySheet({ onClose, butler, chatId, setChatId, setPage, 
           <span style={TX.label}>{g}</span>
           {items.map((c) => (
             <div key={c.id} style={{ display: 'flex', alignItems: 'stretch', background: c.id === chatId ? C.amber : C.row }}>
-              <button onClick={() => open(c.id)} style={{ ...reset, flex: 1, minWidth: 0, padding: '12px 0 12px 16px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <button onClick={() => open(c)} style={{ ...reset, flex: 1, minWidth: 0, padding: '12px 0 12px 16px', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <span style={{ ...sans(14, 500, { color: C.ink }), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.title}</span>
                 <span style={{ ...sans(12, 400, { color: C.ink80 }), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{preview(c)}</span>
                 <span style={mono(9, 400, { letterSpacing: 0.54, color: C.ink80 })}>
-                  {c.id === chatId ? 'OPEN NOW · ' : ''}{shortDate(String(c.updated_at).slice(0, 10)).toUpperCase()} · {(c.feed || []).filter((m) => m.kind === 'user').length} MESSAGES
+                  {c.id === chatId ? 'OPEN NOW · ' : ''}{!room && potOf(c) ? `${potOf(c).toUpperCase()} · ` : ''}{shortDate(String(c.updated_at).slice(0, 10)).toUpperCase()} · {((n) => `${n} ${n === 1 ? 'MESSAGE' : 'MESSAGES'}`)((c.feed || []).filter((m) => m.kind === 'user').length)}
                 </span>
               </button>
               <button aria-label={`Delete ${c.title}`} onClick={() => setConfirm(c)} style={{ ...reset, width: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>

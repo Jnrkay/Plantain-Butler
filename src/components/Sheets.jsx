@@ -287,13 +287,15 @@ Valid categories: ${CATEGORIES.join(', ')}. If unsure, use "Other".`,
 }
 
 /* ================= M4 · Add items manually (23:7342) ================= */
-function ManualAddSheet({ onClose, addTransaction, profile, inventory, model, money: cash }) {
+// `list`: ticked rows from the shopping list, filled in with the last prices so only a change needs typing
+function ManualAddSheet({ onClose, addTransaction, profile, inventory, model, money: cash, list }) {
   const [walletId, setWalletId] = useState(cash?.m.payFrom[0]?.id || '')
   const blank = () => ({ id: uid(), item: '', qty: 1, price: '', category: 'Other', brand: '', productType: '' })
-  const [store, setStore] = useState(profile?.stores?.[0] || '')
+  const fromList = (s) => { const known = inventory.find((i) => i.name.toLowerCase().trim() === s.name.toLowerCase().trim()); return { ...blank(), item: s.name, qty: Number(s.qty) || 1, price: Number(s.estPrice) || known?.lastPrice || '', category: s.category || known?.category || 'Other', brand: known?.brand || '', productType: known?.productType || '' } }
+  const [store, setStore] = useState(list?.find((s) => s.store)?.store || profile?.stores?.[0] || '')
   const [date, setDate] = useState(today())
-  const [rows, setRows] = useState([blank()])
-  const [active, setActive] = useState(rows[0].id)
+  const [rows, setRows] = useState(() => (list?.length ? list.map(fromList) : [blank()]))
+  const [active, setActive] = useState(list?.length ? null : rows[0].id)
 
   const update = (id, patch) => setRows(rows.map((r) => {
     if (r.id !== id) return r
@@ -312,15 +314,15 @@ function ManualAddSheet({ onClose, addTransaction, profile, inventory, model, mo
   }))
   const valid = rows.filter((r) => String(r.item).trim())
   const total = valid.reduce((s, r) => s + (Number(r.price) || 0) * (Number(r.qty) || 1), 0)
-  const save = () => { if (!valid.length) return; addTransaction(valid, store, date, { walletId }); onClose() }
+  const save = () => { if (!valid.length) return; addTransaction(valid, store, date, { walletId, bought: list?.map((s) => s.id) }); onClose() }
 
   return (
-    <Sheet onClose={onClose} label="Add items">
-      <SheetHeader title="Add items" subtitle="Log a purchase without a receipt" onClose={onClose} />
+    <Sheet onClose={onClose} label={list ? 'Log as bought' : 'Add items'}>
+      <SheetHeader title={list ? 'Log as bought' : 'Add items'} subtitle={list ? 'Tap an item to change its price' : 'Log a purchase without a receipt'} onClose={onClose} />
       <div style={{ display: 'flex', gap: 8 }}>
         <Field label="STORE" style={{ flex: 1 }}>
           {profile?.stores?.length
-            ? <SelectInput value={store} onChange={setStore} options={profile.stores} placeholder="Choose" />
+            ? <SelectInput value={store} onChange={setStore} options={[...new Set([...profile.stores, store].filter(Boolean))]} placeholder="Choose" />
             : <TextInput value={store} onChange={setStore} placeholder="Store" />}
         </Field>
         <Field label="DATE" style={{ flex: 1 }}><DateInput value={date} onChange={setDate} display={date === today() ? 'Today' : longDate(date)} /></Field>

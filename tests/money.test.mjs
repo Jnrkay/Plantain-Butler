@@ -86,3 +86,17 @@ test('a savings wallet belongs to the Savings pot, and is not free money', () =>
   m = see([], undefined); m = E.buildMoney({ pots, wallets, entries: [], rates, now: '2026-12-20' })
   assert.equal(m.pot('save').balance, 0); assert.equal(m.other.balance, 6000); assert.equal(m.payFrom.length, 2)
 })
+test('three months running looks like a bill, until it is one or they say no', () => {
+  const l = ['2026-10-03', '2026-11-03', '2026-12-03'].map((date) => e({ title: 'Gym', amount: 200, base: 200, walletId: 'cash', potId: 'o', date })), m = run({ entries: l })
+  assert.deepEqual(E.regulars(m).map((r) => [r.title, r.base, r.due]), [['Gym', 200, '2027-01-03']])
+  assert.equal(E.regulars(m, ['gym']).length, 0)
+  assert.equal(E.regulars(run({ entries: l, bills: [{ id: 'b', name: 'Gym', amount: 200, potId: 'o', due: '2027-01-03', repeats: 'month' }] })).length, 0)
+  assert.equal(E.regulars(run({ entries: l.slice(1) })).length, 0)
+  assert.equal(E.regulars(run({ entries: l.map((x, i) => ({ ...x, base: 200 + i * 90 })) })).length, 0)
+  assert.equal(E.regulars(run({ entries: ['2026-08-03', '2026-09-03', '2026-10-03'].map((date) => e({ title: 'Gym', amount: 200, base: 200, potId: 'o', date })) })).length, 0)
+})
+test('a name with no category that keeps coming up', () => {
+  const l = ['2026-10-20', '2026-11-20', '2026-12-20'].map((date) => e({ title: 'Barber', amount: 60, base: 60, potId: 'o', date }))
+  assert.deepEqual(E.unsortedHabit(run({ entries: l }), { id: 'o', name: 'Everything else' }), { title: 'Barber', n: 3, since: '2026-10-20' })
+  assert.equal(E.unsortedHabit(run({ entries: l.map((x) => ({ ...x, category: 'Hair' })) }), { id: 'o', name: 'x' }), null)
+})

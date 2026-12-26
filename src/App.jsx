@@ -88,8 +88,10 @@ export default function App() {
   const saveInv = useCallback((list) => store.saveInv(list.map(clean)), [store.saveInv])
   // Butler's conversations (private to this person) and memories
   const butler = useButlerData(store.phase === 'ready' ? store.householdId : null, store.session?.user?.id)
-  const [chatId, setChatIdRaw] = useState(() => { try { return JSON.parse(localStorage.getItem(CHAT_KEY)) } catch { return null } })
-  const setChatId = useCallback((id) => { setChatIdRaw(id); try { localStorage.setItem(CHAT_KEY, JSON.stringify(id)) } catch { /* ignore */ } }, [])
+  // The chat that is open with each butler: the main one, and the one inside each pot
+  const [chats, setChats] = useState(() => { try { const v = JSON.parse(localStorage.getItem(CHAT_KEY)); return v && typeof v === 'object' ? v : { main: v } } catch { return {} } })
+  const setChat = useCallback((room, id) => setChats((c) => { const next = { ...c, [room]: id }; try { localStorage.setItem(CHAT_KEY, JSON.stringify(next)) } catch { /* ignore */ } return next }), [])
+  const [ask, setAsk] = useState('') // a question one butler passed to the main one
   const [recentChats, setRecentChats] = useState([])
   const refreshChats = useCallback(async () => { try { setRecentChats(await butler.listChats()) } catch { /* offline */ } }, [butler.listChats]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (store.phase === 'ready') refreshChats() }, [store.phase, store.householdId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -302,32 +304,50 @@ export default function App() {
 
   const closeSheet = () => setSheet(null)
   const openSheet = (type, props = {}) => { setMenuOpen(false); money.close(); setSheet({ type, ...props }) }
-  const supplies = m.supplies, inSupplies = !!supplies && at.pot === supplies.id, pot = at.pot && !inSupplies ? m.pot(at.pot) : null
+  const supplies = m.supplies
+  // Shopping, plus payments from House supplies that were never itemised, like imported ones
+  const spending = supplies && store.entries.some((e) => e.kind === 'out' && e.potId === supplies.id)
+    ? [...transactions, ...store.entries.filter((e) => e.kind === 'out' && e.potId === supplies.id).map((e) => ({ id: `e:${e.id}`, payment: true, item: e.title || supplies.name, qty: 1, price: e.base, category: e.category || 'Other', store: e.store, date: e.date, productType: e.title }))]
+    : transactions
+  const inSupplies = !!supplies && at.pot === supplies.id, pot = at.pot && !inSupplies ? m.pot(at.pot) : null
+  const potTab = pot && (potTabs(pot).some((t) => t[0] === at.potTab) ? at.potTab : 'home')
   const page = inSupplies ? (SUPPLY_TABS.some((t) => t[0] === at.potTab) ? at.potTab : 'dashboard') : null
   // Screens and Butler ask for House supplies pages by name
   const setPage = (p) => { setMenuOpen(false); setSheet(null); if (supplies && p !== 'assistant') money.openPot(supplies.id, p); else money.go({ tab: p === 'assistant' ? 'butler' : 'home' }) }
   const header = inSupplies
     ? { back: { label: supplies.name, onClick: money.back }, onMenu: () => setMenuOpen((o) => !o), menuOpen }
+    : pot ? { back: { label: pot.name, onClick: money.back }, onMenu: () => money.open('tune', { id: pot.id }) }
     : { initials: toInitials(myName), onMenu: () => money.go({ page: 'settings' }) }
   const data = { profile, transactions, inventory, budgets, shoppingList }
-  const account = { email: store.session?.user?.email, name: myName, sync: store.sync, signOut: store.signOut, canSwitch: store.canSwitch, switchHousehold: () => { setChatId(null); return store.switchHousehold() } }
-  const logPurchases = (items, shop, date, opts) => money.act(() => addTransaction(items, shop, date, opts), `${many(items.length, 'item')} logged`)
+  const account = { email: store.session?.user?.email, name: myName, sync: store.sync, signOut: store.signOut, canSwitch: store.canSwitch, switchHousehold: () => { setChats({}); return store.switchHousehold() } }
+  // `bought`: the shopping list rows these came from, which are done with now
+  const logPurchases = (items, shop, date, { bought, ...opts } = {}) => money.act(() => {
+    addTransaction(items, shop, date, opts)
+    if (bought?.length) store.update('shoppingList', (l) => l.filter((s) => !bought.includes(s.id)))
+  }, `${many(items.length, 'item')} logged`)
+  // Which butler is being talked to: the one for this pot, or the main one
+  const room = page === 'assistant' ? supplies : potTab === 'butler' ? pot : null, roomKey = room?.id || 'main'
+  const openChat = ({ id, pot: about }, stay) => {
+    const p = about && m.pot(about)
+    setChat(p ? p.id : 'main', id)
+    if (!stay) p ? money.openPot(p.id, p.kind === 'supplies' ? 'assistant' : 'butler') : money.go({ tab: 'butler' })
+  }
   const actions = {
     saveProfile, saveTx, saveInv, saveBudgets, saveSL, saveLearning, addTransaction, addToShoppingList, genShoppingList,
     recordCount, markProgress, setPage, openSheet, account, model, learning, money, removePurchase,
-    butler, chatId, setChatId, recentChats, refreshChats, toggleDisplayCheck: () => setDisplayCheck((v) => !v),
+    butler, room, chatId: chats[roomKey] || null, setChatId: (id) => setChat(roomKey, id), isOpen: (id) => !!id && Object.values(chats).includes(id), openChat, recentChats: room ? recentChats.filter((c) => c.pot === room.id) : recentChats, refreshChats,
+    ask: room ? '' : ask, asked: () => setAsk(''), passOn: (q) => { setChat('main', null); setAsk(q); money.go({ tab: 'butler' }) }, toggleDisplayCheck: () => setDisplayCheck((v) => !v),
   }
 
   const shop = {
     dashboard: () => <Dashboard {...data} {...derived} {...actions} header={header} />,
     inventory: () => <InventoryPage {...data} {...actions} header={header} />,
-    transactions: () => <TransactionsPage {...data} {...actions} header={header} />,
-    analytics: () => <AnalyticsPage {...data} {...actions} header={header} />,
+    transactions: () => <TransactionsPage {...data} {...actions} transactions={spending} header={header} />,
+    analytics: () => <AnalyticsPage {...data} {...actions} transactions={spending} header={header} />,
     shopping: () => <ShoppingPage {...data} {...actions} header={header} />,
-    assistant: () => <AssistantPage {...data} {...derived} {...actions} header={header} />,
+    assistant: () => <AssistantPage {...data} {...derived} {...actions} spending={spending} header={header} />,
   }
-  const chat = page === 'assistant' || (!page && !pot && !at.page && at.tab === 'butler')
-  const potTab = pot && (potTabs(pot).some((t) => t[0] === at.potTab) ? at.potTab : 'home')
+  const chat = !!room || (!page && !pot && !at.page && at.tab === 'butler')
   const key = page ? `s:${page}` : pot ? `p:${pot.id}:${potTab}` : at.page || at.tab
   const Page = { settings: Settings, wallets: Wallets, search: Search, texts: Texts, features: Features }[at.page] || { up: ComingUp, review: Review }[at.tab] || Home
 

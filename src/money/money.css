@@ -560,3 +560,19 @@ html.pb-dark .mb .id-toast { bottom:auto; top:calc(env(safe-area-inset-top,0px) 
 .mb .r.fr .g em { margin-top:3px; font-size:14px; line-height:1.4; text-wrap:pretty; }
 .mb .r.fr>svg { margin-top:1px; flex:none; }
 .mb .id-sheet .f textarea { line-height:1.4; }
+
+/* Import history */
+.mb .drop { display:grid; justify-items:center; gap:4px; padding:28px 16px; background:var(--row); text-align:center; cursor:pointer; position:relative; }
+.mb .drop b { font-weight:500; margin-top:8px; }
+.mb .drop span { font-size:14px; color:var(--soft); }
+.mb .drop input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+.mb .drop:focus-within { outline:2px solid var(--ink); }
+.mb .r.mp { gap:10px; }
+.mb .r.mp.todo { background:var(--amber); }
+.mb .r.mp select { width:164px; flex:none; min-height:44px; padding-left:12px; }
+.mb .ld { height:4px; background:var(--row); overflow:hidden; margin:18px 0 26px; }
+.mb .ld i { display:block; width:40%; height:100%; background:var(--ink); animation:pb-ld 1s infinite cubic-bezier(.2,.8,.2,1); }
+@keyframes pb-ld { from { transform:translateX(-100%); } to { transform:translateX(260%); } }
+.mb .fig { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; font-size:13px; }
+.mb .fig b { display:block; font-size:18px; font-weight:500; letter-spacing:-.03em; }
+@media (prefers-reduced-motion:reduce) { .mb .ld i { animation-duration:3s; } }
