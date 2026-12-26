@@ -1,9 +1,6 @@
 // Sends a note to the team. The server adds the name and email, and only when they ask for a reply.
 import { accessToken } from './supabase'
 
-// Shown in Settings once the Google Sheet behind it is taking answers
-export const FEEDBACK_ON = false
-
 const build = () => (document.querySelector('script[src*="/assets/index-"]')?.src.match(/index-([\w-]+)\.js/) || [])[1] || 'dev'
 const phone = () => {
   const u = navigator.userAgent, kind = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Mac/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'Other'

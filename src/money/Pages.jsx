@@ -7,7 +7,6 @@ import { exportBackup } from '../components/OverflowMenu'
 import { Icon } from '../components/ui'
 import { useMoney } from './ctx'
 import { lookRound } from './Tips'
-import { FEEDBACK_ON } from '../lib/feedback'
 import { Ic } from './icons'
 import { Amt, Btn, CurPill, Flag, Lnk, None, Sec, Seg, Suggest, Tx } from './parts'
 import { Back, Hero, TxRow } from './rows'
@@ -61,7 +60,7 @@ export function Settings() {
         <Row icon={<span style={{ width: 22, display: 'grid', placeItems: 'center', flex: 'none' }}><Icon name="memory@18" color="currentColor" /></span>} title="What they remember" sub="See it, or delete anything" next onClick={() => openSheet('memories')} /></div>
       <Sec title="Help" /><div className="rows"><Row data-tip="features" icon={<Ic k="ok" />} title="Everything it can do" sub="All the features, and where to find them" next onClick={() => go({ page: 'features' })} />
         <Row icon={<Ic k="eye" />} title="Show me around" sub="Start the tips again from the beginning" onClick={lookRound} /></div>
-      {FEEDBACK_ON && <><Sec title="Feedback" /><div className="rows"><Row icon={<Ic k="send" />} title="Send feedback" sub="An idea, a problem or anything else" next onClick={() => open('feedback')} /></div></>}
+      <Sec title="Feedback" /><div className="rows"><Row icon={<Ic k="send" />} title="Send feedback" sub="An idea, a problem or anything else" next onClick={() => open('feedback')} /></div>
       <Sec title="You" />
       <div className="rows">
         <NameRow label="Your name" icon="pen" name={myName} save={setMyName} placeholder="Add your name" maxLength={40} />
