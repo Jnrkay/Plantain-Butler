@@ -11,6 +11,7 @@
 <meta property="og:title" content="Know where your money goes"><meta property="og:description" content="Your household's money, bills and shopping, all in one app.">
 <meta property="og:image" content="https://plantainbutler.com/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Plantain Butler on a phone, showing one total across four wallets"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" as="image" href="/tex/poster_tall.webp" media="(max-aspect-ratio: 4/5)" fetchpriority="high"><link rel="preload" as="image" href="/tex/poster_wide.webp" media="(min-aspect-ratio: 4/5)" fetchpriority="high">
 <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="/lib/three.min.js"><link rel="modulepreload" href="/app.js"><link rel="modulepreload" href="/page.js">
 <style>
@@ -93,7 +94,7 @@ if (!location.hash || location.hash === '#wallets') {
     const w = stage.clientWidth, h = stage.clientHeight, f = fit(w, h, document.querySelector('.cta').getBoundingClientRect().bottom, document.querySelector('.page').clientHeight), [x, y, s] = f.poses.wallets, z = s * f.u
     img.style.cssText = `left:${w / 2 + x * f.u - 3 * z}px;top:${h / 2 - y * f.u - 4.7 * z}px;width:${6 * z}px;height:${9.4 * z}px`; return f
   }
-  img.id = 'poster'; img.alt = ''; img.fetchPriority = 'high'; img.onload = () => { set(); img.classList.add('in') }; img.src = set().land ? 'tex/poster_wide.webp' : 'tex/poster_tall.webp'; stage.prepend(img); addEventListener('resize', set); document.fonts?.ready.then(set)
+  img.id = 'poster'; img.alt = ''; img.fetchPriority = 'high'; img.onload = () => { set(); img.classList.add('in') }; img.src = set().land ? '/tex/poster_wide.webp' : '/tex/poster_tall.webp'; stage.prepend(img); addEventListener('resize', set); document.fonts?.ready.then(set)
 }
 </script>
 <noscript><style>canvas,nav{display:none}</style></noscript>
