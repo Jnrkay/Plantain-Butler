@@ -1,0 +1,3 @@
+/* The app gets these two from Google Fonts. The prototype carries its own copy. */
+@font-face { font-family:'Geist'; font-weight:100 900; font-display:swap; src:url(/fonts/geist-latin-wght-normal.woff2) format('woff2'); }
+@font-face { font-family:'Geist Mono'; font-weight:100 900; font-display:swap; src:url(/fonts/geist-mono-latin-wght-normal.woff2) format('woff2'); }

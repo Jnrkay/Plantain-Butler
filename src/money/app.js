@@ -68,6 +68,18 @@ export function useMoneyApp({ store, addPurchase, removePurchase }) {
   }
   const rename = (name) => { const n = name.trim().slice(0, 30); if (n !== (shared().household || '')) act(() => share({ household: n }), n ? `Now called ${n}` : 'Name removed') }
 
+  // Each butler can have a name of its own: the main one, and the one inside House supplies
+  const named = { main: store.profile?.butlerName || '', supplies: m.supplies?.butlerName || '' }
+  const butlerName = (inSupplies) => (inSupplies ? named.supplies : named.main) || 'Butler'
+  const nameButlers = (x) => {
+    const n = { main: x.main.trim().slice(0, 16), supplies: m.supplies ? x.supplies.trim().slice(0, 16) : '' }
+    if (n.main === named.main && n.supplies === named.supplies) return
+    act(() => {
+      if (n.main !== named.main) share({ butlerName: n.main })
+      if (n.supplies !== named.supplies) store.update('pots', (l) => l.map((p) => (p.id === m.supplies.id ? { ...p, butlerName: n.supplies } : p)))
+    }, 'Names saved')
+  }
+
   const learnCategory = (pot, category) => { if (category && !potCats(pot).includes(category)) store.update('pots', (l) => l.map((p) => (p.id === pot.id ? { ...p, categories: [...p.categories, category] } : p))) }
   // What House supplies buys lives with the stock, so its own screens keep working
   const asPurchase = (x) => ({ item: x.title || 'Shopping', qty: 1, price: x.base, category: x.category || 'Other', ...(x.currency === BASE ? {} : { paid: x.amount }) })
@@ -162,7 +174,7 @@ export function useMoneyApp({ store, addPurchase, removePurchase }) {
     at, tab: at.tab, go, back: () => { setAt((a) => ({ ...a, page: null, pot: null })); window.scrollTo(0, 0) }, openPot: (pot, potTab) => { setSheet(null); setAt((a) => ({ ...a, tab: 'home', page: null, pot, potTab: potTab || 'home', cat: '' })); window.scrollTo(0, 0) },
     sheet, open: (type, props = {}) => { setToast(null); setSheet({ type, n: Date.now(), ...props }) }, close: () => setSheet(null),
     picker, closePicker: () => setPicker(null), pickCurrency: (value, pick) => setPicker({ value, pick: pick === 'main' ? (main) => store.saveSettings({ main }) : pick }),
-    homeName: store.account === 'household' ? store.profile?.household || 'Household' : 'Personal', rename, setGoal, markSavings,
+    homeName: store.account === 'household' ? store.profile?.household || 'Household' : 'Personal', rename, named, butlerName, nameButlers, setGoal, markSavings,
     inbox, toast, clearToast: () => setToast(null), say, act, spend, earn, payBill, usualWallet, editTx, deleteTx, tunePot, removeWallet, switchTo, saveSettings: store.saveSettings, dayLabel,
   }
 }

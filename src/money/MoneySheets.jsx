@@ -339,6 +339,23 @@ function TuneSheet({ id, onClose }) {
   )
 }
 
+/* ---------- butler names ---------- */
+function NamesSheet({ onClose }) {
+  const { m, named, nameButlers, account } = useMoney(), [main, setMain] = useState(named.main), [supplies, setSupplies] = useState(named.supplies)
+  const save = () => { nameButlers({ main, supplies }); onClose() }
+  const field = (label, value, set, first) => <F label={label} first={first}><input value={value} onChange={(e) => set(e.target.value)} placeholder="Butler" autoComplete="off" autoCapitalize="words" maxLength={16} enterKeyHint="done" /></F>
+  return (
+    <Panel title="Butler names" onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); save() }}>
+        {field('Main butler', main, setMain, true)}
+        {m.supplies && field(m.supplies.name, supplies, setSupplies)}
+        {account === 'household' && <p>Everyone in your household sees these names.</p>}
+        <div className="bs"><button className="btn"><Tx>Save</Tx></button></div>
+      </form>
+    </Panel>
+  )
+}
+
 /* ---------- feedback ---------- */
 const DRAFT = 'pb-feedback', HINTS = { Idea: 'I wish it could', Problem: 'What happened, and what you expected', Other: 'Anything at all' }
 function FeedbackSheet({ onClose }) {
@@ -487,7 +504,7 @@ function DeleteAccountSheet({ onClose }) {
   )
 }
 
-const SHEETS = { feedback: FeedbackSheet, claude: ClaudeSheet, deleteAccount: DeleteAccountSheet, money: MoneySheet, tx: TxSheet, bill: BillSheet, billForm: BillForm, wallet: WalletSheet, walletForm: WalletForm, newWallet: WalletForm, newPot: NewPotSheet, tune: TuneSheet, reviewItem: ReviewSheet, paste: PasteSheet }
+const SHEETS = { feedback: FeedbackSheet, names: NamesSheet, claude: ClaudeSheet, deleteAccount: DeleteAccountSheet, money: MoneySheet, tx: TxSheet, bill: BillSheet, billForm: BillForm, wallet: WalletSheet, walletForm: WalletForm, newWallet: WalletForm, newPot: NewPotSheet, tune: TuneSheet, reviewItem: ReviewSheet, paste: PasteSheet }
 export default function MoneySheets({ sheet, onClose }) {
   const S = SHEETS[sheet?.type]
   return S ? <S key={`${sheet.type}${sheet.id || ''}${sheet.n || 0}`} {...sheet} onClose={onClose} /> : null

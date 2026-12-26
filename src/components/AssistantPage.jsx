@@ -31,7 +31,7 @@ function RichText({ text, color }) {
 function ButlerBubble({ children, label }) {
   return (
     <div className="pb-msg" style={{ transformOrigin: 'left bottom', background: C.teal, padding: 16, display: 'flex', flexDirection: 'column', gap: 12, width: 'min(300px, 100%)', flexShrink: 0 }}>
-      {label && <span style={{ ...TX.label, color: C.blush80 }}>PLANTAIN BUTLER</span>}
+      {label && <span style={{ ...TX.label, color: C.blush80 }}>{label.toUpperCase()}</span>}
       {children}
     </div>
   )
@@ -207,7 +207,7 @@ export default function AssistantPage(props) {
     return Object.entries(m).sort((a, b) => b[1] - a[1])
   }, [monthTx])
   // From the main bar Butler talks about all the money; inside House supplies, about shopping
-  const all = props.money, whole = !header.back
+  const all = props.money, whole = !header.back, butlerName = all.butlerName(!whole), own = butlerName !== 'Butler'
   const byPot = whole ? all.m.pots.filter((p) => p.spent > 0).map((p) => [p.name, p.spent]).sort((a, b) => b[1] - a[1]) : []
   const [top1, top2] = whole ? byPot : cats
   const lack = whole && all.m.bills.find((b) => b.short > 0 && b.n <= 30)
@@ -312,7 +312,7 @@ export default function AssistantPage(props) {
           max_tokens: 1200, tools: toolsFor(p.money.account),
           system: systemPrompt({
             profile: p.profile, transactions: p.transactions, inventory: p.inventory, shoppingList: p.shoppingList, model: p.model, name: p.account?.name,
-            memories: p.butler?.memories, userId: p.butler?.userId, recentChats: p.recentChats, money: p.money.m, account: p.money.account,
+            memories: p.butler?.memories, userId: p.butler?.userId, recentChats: p.recentChats, money: p.money.m, account: p.money.account, butler: p.money.butlerName(!!p.header.back),
           }),
           messages: trimmed(sanitize(lighten(msgs))),
         })
@@ -445,9 +445,9 @@ export default function AssistantPage(props) {
 
       {/* Title 23:6329 + history / memory / new chat */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '16px 20px' }}>
-        <div style={{ display: 'flex', gap: 8, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', ...sans(30, 400, { lineHeight: '34px', letterSpacing: -0.9 }), fontSize: 'clamp(22px, 7.2vw, 30px)' }}>
-          <span style={{ color: C.ink55 }}>Ask your</span>
-          <span style={{ color: C.ink, fontWeight: 500 }}>Butler</span>
+        <div style={{ display: 'flex', gap: 8, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', ...sans(30, 400, { lineHeight: '34px', letterSpacing: -0.9 }), fontSize: butlerName.length > 8 ? 22 : 'clamp(22px, 7.2vw, 30px)' }}>
+          <span style={{ color: C.ink55 }}>{own ? 'Ask' : 'Ask your'}</span>
+          <span style={{ color: C.ink, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis' }}>{butlerName}</span>
         </div>
         {[['history@18', 'Chat history', () => openSheet('chats')], ['memory@18', 'What Butler remembers', () => openSheet('memories')], ['newchat@18', 'New chat', newChat]].map(([icon, label, fn]) => (
           <button key={label} data-tip={icon.split('@')[0]} aria-label={label} title={label} onClick={fn}
@@ -460,7 +460,7 @@ export default function AssistantPage(props) {
 
       {/* Conversation 23:6332 */}
       <div ref={scrollRef} className="pb-noscroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, padding: '0 20px 8px' }}>
-        <ButlerBubble label>
+        <ButlerBubble label={own ? butlerName : 'Plantain Butler'}>
           <p style={sans(14, 400, { lineHeight: '20px', color: C.blush })}>{introText}</p>
           {top1 && (
             <>
@@ -567,7 +567,7 @@ export default function AssistantPage(props) {
                 // On a computer Enter sends (Shift+Enter for a new line); on a phone Return adds a line
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(hover: hover) and (pointer: fine)').matches) { e.preventDefault(); submit() }
               }}
-              placeholder={transcribing ? 'Transcribing your voice note…' : files.length ? 'Add a message (optional)…' : 'Ask anything…'} aria-label="Message Butler"
+              placeholder={transcribing ? 'Transcribing your voice note…' : files.length ? 'Add a message (optional)…' : 'Ask anything…'} aria-label={`Message ${butlerName}`}
               style={{ ...sans(15, 400, { color: C.ink, lineHeight: '20px' }), flex: 1, minWidth: 0, resize: 'none', padding: '8px 0', maxHeight: 132, overflowY: 'auto', alignSelf: 'center' }} />
             {input.trim() || files.length ? (
               <button type="submit" aria-label="Send" disabled={loading || working}

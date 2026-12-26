@@ -45,6 +45,7 @@ const LIST = [
     ['ok', 'Get things done', 'It can log payments, add to your list and update your stock. Every change has an Undo.', 'butler'],
     ['cam', 'Photos and files', 'Send a receipt, a photo of your fridge, a video or a PDF.', 'butler'],
     ['memory@18', 'It remembers', 'Paydays, brands, sizes. See everything it knows and delete what you like.', 'memories'],
+    ['pen', 'Name them', 'Give each butler a name of its own.', 'names'],
     ['history@18', 'Past chats', 'Every chat is saved. Only you can see yours.', 'chats'],
   ]],
   ['Together', [
@@ -66,7 +67,7 @@ export default function Features() {
   const to = {
     home: () => { setView('pots'); setSpent(false); go({ tab: 'home' }) },
     report: () => { go({ tab: 'home' }); setTimeout(() => window.scrollTo(0, document.documentElement.scrollHeight), 60) },
-    move: () => open('money', { mode: 'move' }), add: () => open('money', { mode: 'out' }), newPot: () => open('newPot'), newBill: () => open('billForm'), paste: () => open('paste'), claude: () => open('claude'),
+    move: () => open('money', { mode: 'move' }), add: () => open('money', { mode: 'out' }), newPot: () => open('newPot'), newBill: () => open('billForm'), paste: () => open('paste'), claude: () => open('claude'), names: () => open('names'),
     save: () => (saving ? go({ pot: saving.id }) : open('newPot', { type: 'save' })), tune: () => open('tune', { id: own?.id }), spend: () => go({ pot: spending.id, tab: 'spend' }),
     inventory: () => openPot(sup.id, 'inventory'), shopping: () => openPot(sup.id, 'shopping'), analytics: () => (sup ? openPot(sup.id, 'analytics') : go({ pot: spending.id, tab: 'insights' })),
     up: () => go({ tab: 'up' }), review: () => go({ tab: 'review' }), butler: () => go({ tab: 'butler' }), receipt: () => openSheet('receipt'), memories: () => openSheet('memories'), chats: () => openSheet('chats'), invite: () => openSheet('household'),

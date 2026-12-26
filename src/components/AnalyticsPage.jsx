@@ -104,7 +104,7 @@ function SectionHead({ left, right, rightColor }) {
   )
 }
 
-export default function AnalyticsPage({ header, transactions, profile, openSheet, model }) {
+export default function AnalyticsPage({ header, transactions, profile, openSheet, model, money: { butlerName } }) {
   const [view, setView] = useState('types')
   const [showAll, setShowAll] = useState(false)
   const [mk, setMk] = useState(monthKey(today()))
@@ -245,7 +245,7 @@ export default function AnalyticsPage({ header, transactions, profile, openSheet
       {/* Butler's learning: what runs out soon */}
       {runningOut.length > 0 && (
         <section style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '24px 20px 0' }}>
-          <SectionHead left="RUNNING OUT SOON" right="BUTLER ESTIMATE" />
+          <SectionHead left="RUNNING OUT SOON" right={`${butlerName(true).toUpperCase()} ESTIMATE`} />
           <div data-tip="soon" style={{ background: C.teal, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
             {runningOut.map((T) => (
               <button key={T.key} onClick={() => openSheet('type', { typeKey: T.key })} style={{ ...reset, display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>

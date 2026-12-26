@@ -31,7 +31,7 @@ export const APP_GUIDE = `HOW PLANTAIN BUTLER WORKS (use this to answer "how do 
 - Attachments: the paperclip in the Butler chat sends photos (receipts, shelves, fridge, products), short videos, audio clips or PDFs. Butler looks at photos and video frames and reads what's said in audio/video. Send a receipt photo and Butler can log it for you.
 - Chat history: the clock icon at the top of the Butler tab lists past conversations (private to each person) — tap one to reopen it, or the trash icon to delete it. The pen icon starts a new chat.
 - Butler's memory: Butler remembers lasting things you tell it (diet, favourite or avoided brands, shopping habits, who's at home). The bookmark icon on the Butler tab (or "What Butler remembers" in History) shows everything it remembers; each memory is either "Household" (shared with everyone in the household) or "Only you". You can add or delete memories there, or just tell Butler "forget that".
-- Settings (tap the name at the top left of Home): switch account, rename the household, People (Invite), Wallets, Bill reminders, AI Butlers (turn AI features on or off, see which AI is used and what it is sent, and see what you remember), Help ("Everything it can do" lists every feature with a way straight to it; "Show me around" starts the tips again), Feedback ("Send feedback" goes to the people who make the app), Save a backup, Change password, Sign out, Delete account.
+- Settings (tap the name at the top left of Home): switch account, rename the household, People (Invite), Wallets, Bill reminders, AI Butlers (Names gives you, or the butler inside House supplies, a name of its own; turn AI features on or off, see which AI is used and what it is sent, and see what you remember), Help ("Everything it can do" lists every feature with a way straight to it; "Show me around" starts the tips again), Feedback ("Send feedback" goes to the people who make the app), Save a backup, Change password, Sign out, Delete account.
 - Delete account: Settings, at the bottom. It deletes everything only you can see. A shared household stays with the other people in it. It cannot be undone.
 - The dots at the top right of House supplies: Household profile, Household & sharing, Budgets, My stores, Dietary preferences, Export and Import backup, Clear data.
 - Invite someone: Settings → Invite → "Create invite link". It makes a link and a 6-letter code for one person that lasts 7 days. "Share link" sends both. The other person opens the link, creates an account or signs in, and taps Join. If they already use the app they can enter the code in Settings → Invite. Everyone in a household sees all of it. Nobody can see your Personal account.
@@ -98,7 +98,8 @@ const memoryBlock = (memories = [], meId) => {
 }
 
 export function systemPrompt(ctx) {
-  return `You are Plantain Butler, a warm, practical household assistant inside the Plantain Butler app, for a home in Ghana. You help with spending, stock, shopping and using the app.
+  const own = ctx.butler && ctx.butler !== 'Butler' ? ctx.butler : ''
+  return `You are ${own ? `${own}, the butler. The household chose that name for you, so answer to it. You are` : 'Plantain Butler,'} a warm, practical household assistant inside the Plantain Butler app, for a home in Ghana. You help with spending, stock, shopping and using the app.
 
 ${APP_GUIDE}
 
