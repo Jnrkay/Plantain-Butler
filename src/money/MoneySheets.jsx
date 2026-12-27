@@ -403,6 +403,9 @@ function SortSheet({ pot, title, onClose }) {
     </Panel>
   )
 }
+
+/* ---------- feedback ---------- */
+const DRAFT = 'pb-feedback', HINTS = { Idea: 'I wish it could', Problem: 'What happened, and what you expected', Other: 'Anything at all' }
 function FeedbackSheet({ onClose }) {
   const { say, email } = useMoney(), [type, setType] = useState('Idea'), [text, setText] = useState(() => { try { return localStorage.getItem(DRAFT) || '' } catch { return '' } }), [reply, setReply] = useState(true), [busy, setBusy] = useState(false), [msg, setMsg] = useState('')
   // Kept until it is really sent, so a dropped connection never loses it
